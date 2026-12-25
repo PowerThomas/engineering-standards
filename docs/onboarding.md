@@ -1,0 +1,48 @@
+# Pilot onboarding (0.1.0)
+
+This is the first executable implementation of the policy, for a single existing TypeScript/npm, PCF/npm or PowerShell project. It is not a universal scanner and does not scaffold the application itself. For a new PCF control, first run Microsoft's `pac pcf init --run-npm-install` as appropriate, then run the initializer from the clean central standards checkout.
+
+## One setup command
+
+Clone the private standards repository using your normal authenticated GitHub tooling. Check out the reviewed policy commit (do not use an unreviewed development branch). From the root of your new or existing project:
+
+```sh
+python ../engineering-standards/engineering.py init --install
+```
+
+The example assumes sibling directories. The initializer detects the profile, uses the central checkout's immutable commit SHA in the workflow, and preserves existing AGENTS.md content. If you have an unexpected/mixed project or an existing incompatible managed file, it stops instead of overwriting. `--profile pcf` etc can make the choice explicit; mixed projects are not yet supported. `--project PATH` targets a different directory; `--ref SHA` is available for explicitly pinned/reviewed uses. `--install` installs the isolated lint tooling only, not a new dependency into the application's package.json.
+
+It generates:
+- `.engineering/engineering.py`, configuration, pinned toolchain manifest/lockfile and exclusion configuration.
+- `AGENTS.md` policy instructions, or a new managed block appended to an existing file.
+- `.github/workflows/engineering.yml` referencing the central reusable workflow at the immutable commit.
+
+Use GitHub's private workflow Access setting to grant the user's other private repositories access to the central reusable workflow. This cannot be called by public repositories. Protect the central repo and each caller's default branch with a required **Engineering quality gate** check, no direct pushes, and review for policy, workflow, lockfile, build/test and suppression changes, if the plan permits. The initializer does not use administrator credentials or silently configure branch protection. Confirm the first actual check name in GitHub before requiring it.
+
+## The same command everywhere
+
+```sh
+python .engineering/engineering.py verify
+```
+
+Run it during development, before review and release. Python 3.10+ and Git are required; the CI baseline is Linux with Node 24.24.0, npm and Gitleaks 8.30.1. Install the same supported toolchain locally/on agents. For PowerShell, install PSScriptAnalyzer 1.24.0 and Pester 5.7.1 using PowerShell Gallery. Gitleaks must be the pinned version and available in PATH. CI checks the verifier hash before executing it; the verifier checks its own managed configurations and node-tools lockfile against the central release. Versioned dependency setup uses npm ci (not mutable npm install on each verification).
+
+### TypeScript and PCF
+
+The actual project must have `package.json`, `package-lock.json`, a TypeScript compiler and configuration, and meaningful `test:ci` and `build` scripts. Do not define dummy successful tests. The verifier installs two separate locked dependency sets: the project and the engineering tools; it does not put lint dependencies into the application's production bundle. It runs strict ESLint and TypeScript rules plus the security plugin, formatting, type checking, audits for project and tooling, tests, production build and current/history secret scans. PCF also checks the production control bundle against a provisional 1 MiB pilot budget. Solution ZIP creation, Solution Checker, runtime/accessibility and Dataverse smoke tests must be added to the release pipeline before the PCF release is approved.
+
+### PowerShell
+
+The profile requires source, PSScriptAnalyzer without warnings/errors, meaningful passing Pester tests, a repository-specific `engineering-dependency-audit.ps1` that fails on unacceptable dependency findings, and Gitleaks checks. A PowerShell project's dependency discovery, build/package step and full security scanning are technology-specific; the first pilot requires the audit hook and does not claim uniform vulnerability coverage.
+
+### Release
+
+The generated caller runs for pull requests, main pushes, v-prefixed tags, weekly and manual checks. This is a gate, not a release publisher. For an existing release job, put it downstream of the **same required gate** for the exact release commit, require success, verify the release artifact (for example solution ZIP), and publish only that tested artifact. Never assume a separate tag-triggered check automatically prevents another independent publish workflow.
+
+### Exceptions and updating
+
+This initial version rejects local suppression and modified central configuration; it does not yet support granular exception execution. Maintain approvals in the central repository, recording scope, rule, rationale, risk, compensating check, approver, review and expiry. Until the granular registry is implemented, make exceptions through a reviewed versioned policy change, not by editing generated files. For an upgrade, review changes and regenerate in a branch. The current initializer refuses different managed file contents. A migration/upgrade command is a future increment.
+
+### Limits
+
+The script does not objectively judge architecture, all vulnerabilities, unused dynamic packages, all code duplication, license compliance or runtime performance. Use review and project-specific evidence as specified in the policy. Local copies are pinned, not auto-updating. Repo writers could modify workflow callers or create misleading test scripts; reviewed workflow changes and required checks are indispensable. Cross-repository calls, branch rules and actual PCF/PowerShell projects need pilot verification before broad adoption.

@@ -85,4 +85,6 @@ This repository is private initially. Private callers owned by PowerThomas can u
 - [GitHub code scanning](https://docs.github.com/en/code-security/concepts/code-scanning/codeql/codeql-code-scanning)
 - [GitHub Copilot custom instructions](https://docs.github.com/en/copilot/concepts/prompting-and-context/custom-instructions)
 
-**Status:** initial design only. Workflows, language profiles, access, mandatory status checks and integration with individual repositories have not yet been implemented or verified.
+## Pilot implementation (0.1.0)
+
+The first initializer and reusable workflow are implemented in this branch. See [onboarding](docs/onboarding.md) for setup, requirements, the exact verification command, and limitations. The TypeScript fixture passed a real local lint, formatting, typecheck, audits, tests, build and Gitleaks run; a deliberately unused variable failed the same gate. Ten initializer/orchestrator tests pass. PowerShell and PCF hosts and cross-repository calls still need real validation; the self-test workflow exercises synthetic projects. No existing project or branch protection has been changed. Granular central exceptions, automated upgrades, actual publish orchestration, comprehensive language-specific security/performance coverage and .NET profile are subsequent increments.

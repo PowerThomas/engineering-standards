@@ -1,0 +1,80 @@
+name: Standards self-test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - name: Test the initializer and validation contract
+        run: python3 -m unittest -v test_engineering.py
+      - name: Confirm workflow pins the verifier
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from hashlib import sha256
+          from pathlib import Path
+          digest = sha256(Path('engineering.py').read_bytes()).hexdigest()
+          if f"{digest}  .engineering/engineering.py" not in Path('.github/workflows/quality.yml').read_text():
+              raise SystemExit('Reusable workflow does not pin the reviewed verifier')
+          PYTHON
+  smoke:
+    name: Smoke test (${{ matrix.profile }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [typescript, powershell]
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        if: matrix.profile == 'typescript'
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install pinned PowerShell analyzers
+        if: matrix.profile == 'powershell'
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force -Confirm:$false
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -Confirm:$false
+      - name: Install verified Gitleaks binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools_dir="$(mktemp -d)"
+          cd "$tools_dir"
+          curl -fsSL --retry 2 -o gitleaks_8.30.1_linux_x64.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz' | sha256sum --check --strict
+          tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks
+          echo "$tools_dir" >> "$GITHUB_PATH"
+      - name: Bootstrap and verify a clean synthetic project
+        env:
+          PROFILE: ${{ matrix.profile }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp -d)"
+          cp -a "fixtures/$PROFILE/." "$fixture/"
+          git -C "$fixture" init -q
+          git -C "$fixture" add .
+          git -C "$fixture" -c user.name='Standards fixture' -c user.email='fixture@example.invalid' commit -qm fixture
+          python3 engineering.py init --project "$fixture" --profile "$PROFILE" --ref "$GITHUB_SHA"
+          (cd "$fixture" && python3 .engineering/engineering.py verify)
+          if [ "$PROFILE" = typescript ]; then
+            printf '\nconst unusedVariable = 5;\n' >> "$fixture/test.ts"
+          else
+            printf '\nWrite-Host "unexpected"\n' >> "$fixture/Fixture.psm1"
+          fi
+          if (cd "$fixture" && python3 .engineering/engineering.py verify); then
+            echo "Deliberately invalid fixture unexpectedly passed"
+            exit 1
+          fi

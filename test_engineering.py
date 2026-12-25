@@ -1,0 +1,98 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import engineering as e
+
+REF = "1" * 40
+
+
+class OnboardingTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name).resolve()
+        self.addCleanup(self.temp.cleanup)
+        (self.root / "package.json").write_text(json.dumps({"scripts": {"test:ci": "node --test", "build": "tsc"}}))
+        (self.root / "tsconfig.json").write_text("{}")
+        (self.root / "main.ts").write_text("export const value = 2;\n")
+
+    def initialize(self):
+        e.init(self.root, "typescript", REF, False)
+
+    def test_onboard_and_idempotent(self):
+        (self.root / "AGENTS.md").write_text("Existing instructions\n")
+        self.initialize()
+        self.initialize()
+        self.assertIn("Existing instructions", (self.root / "AGENTS.md").read_text())
+        self.assertEqual((self.root / "AGENTS.md").read_text().count("engineering-standards:begin"), 1)
+        self.assertIn(REF, (self.root / ".github/workflows/engineering.yml").read_text())
+        self.assertEqual(e.read_json(self.root / ".engineering/policy.json")["profile"], "typescript")
+
+    def test_existing_workflow_not_overwritten(self):
+        workflow = self.root / ".github/workflows/engineering.yml"
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text("existing")
+        with self.assertRaises(SystemExit):
+            self.initialize()
+        self.assertEqual(workflow.read_text(), "existing")
+        self.assertFalse((self.root / ".engineering").exists())
+
+    def test_ref_must_be_sha(self):
+        with self.assertRaises(SystemExit):
+            e.init(self.root, "typescript", "main", False)
+
+    def test_policy_tampering_blocks(self):
+        self.initialize()
+        (self.root / ".engineering/node-tools/eslint.config.mjs").write_text("export default [];")
+        with self.assertRaisesRegex(SystemExit, "Managed policy file changed"):
+            e.verify(self.root)
+
+    def test_missing_test_script_blocks_before_tools(self):
+        self.initialize()
+        (self.root / "package.json").write_text('{"scripts":{"build":"tsc"}}')
+        with self.assertRaisesRegex(SystemExit, "test:ci"):
+            e.verify(self.root)
+
+    def test_unapproved_suppression_blocks(self):
+        self.initialize()
+        (self.root / "main.ts").write_text("// @ts-ignore\n")
+        with self.assertRaisesRegex(SystemExit, "Unapproved suppression"):
+            e.verify(self.root)
+
+    def test_required_profile_mismatch(self):
+        self.initialize()
+        with self.assertRaisesRegex(SystemExit, "unexpected profile"):
+            e.verify(self.root, "pcf")
+
+    def test_workflow_orchestrator_pass_and_fail(self):
+        self.initialize()
+        (self.root / "package-lock.json").write_text("{}")
+        with patch.object(e, "run") as mock_run:
+            e.verify(self.root)
+            args = [call.args[0] for call in mock_run.call_args_list]
+            self.assertIn(["npm", "run", "test:ci"], args)
+            self.assertIn(["npm", "audit", "--audit-level=high"], args)
+            self.assertEqual(args[-1][0:2], ["gitleaks", "git"])
+        with patch.object(e, "run", side_effect=e.subprocess.CalledProcessError(1, ["npm", "ci"])):
+            with self.assertRaises(e.subprocess.CalledProcessError):
+                e.verify(self.root)
+
+    def test_pcf_detection(self):
+        (self.root / "ControlManifest.Input.xml").write_text("<manifest/>")
+        self.assertEqual(e.detect(self.root), "pcf")
+
+    def test_powershell_detection_and_gate(self):
+        (self.root / "package.json").unlink()
+        (self.root / "tsconfig.json").unlink()
+        (self.root / "main.ts").unlink()
+        (self.root / "main.ps1").write_text("Write-Output 'hello'\n")
+        e.init(self.root, "powershell", REF, False)
+        with patch.object(e, "run") as mock_run:
+            with self.assertRaisesRegex(SystemExit, "dependency audit"):
+                e.verify(self.root)
+            self.assertEqual(mock_run.call_args_list[0].args[0][0], "pwsh")
+
+if __name__ == "__main__":
+    unittest.main()

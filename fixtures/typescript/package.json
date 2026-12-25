@@ -1,0 +1,13 @@
+{
+  "name": "engineering-fixture",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "test:ci": "node --experimental-strip-types --test test.ts",
+    "build": "tsc"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "24.10.1"
+  }
+}
