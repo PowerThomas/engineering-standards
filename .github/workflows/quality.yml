@@ -1,0 +1,49 @@
+name: Engineering quality gate
+on:
+  workflow_call:
+    inputs:
+      profile:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Engineering quality gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate policy snapshot before executing project code
+        shell: bash
+        run: |
+          echo 'ac5a57f5396a049ddc35930b109072c7bb09995ba8fc7ace8e1f85e7ebec4145  .engineering/engineering.py' | sha256sum --check --strict
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        if: inputs.profile == 'typescript' || inputs.profile == 'pcf'
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Install pinned PowerShell analyzers
+        if: inputs.profile == 'powershell'
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force -Confirm:$false
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -Confirm:$false
+      - name: Install verified Gitleaks binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools_dir="$(mktemp -d)"
+          cd "$tools_dir"
+          curl -fsSL --retry 2 -o gitleaks_8.30.1_linux_x64.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz' | sha256sum --check --strict
+          tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks
+          echo "$tools_dir" >> "$GITHUB_PATH"
+      - name: Execute required verification
+        env:
+          REQUIRED_PROFILE: ${{ inputs.profile }}
+        shell: bash
+        run: python3 .engineering/engineering.py verify --required-profile "$REQUIRED_PROFILE"
