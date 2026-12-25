@@ -17,7 +17,7 @@ It generates:
 - `AGENTS.md` policy instructions, or a new managed block appended to an existing file.
 - `.github/workflows/engineering.yml` referencing the central reusable workflow at the immutable commit.
 
-Use GitHub's private workflow Access setting to grant the user's other private repositories access to the central reusable workflow. This cannot be called by public repositories. Protect the central repo and each caller's default branch with a required **Engineering quality gate** check, no direct pushes, and review for policy, workflow, lockfile, build/test and suppression changes, if the plan permits. The initializer does not use administrator credentials or silently configure branch protection. Confirm the first actual check name in GitHub before requiring it.
+The central repository's GitHub Actions Access setting already permits other private repositories owned by PowerThomas to use its workflow. Its own main branch is protected by the three self-test jobs. This cannot be called by public repositories. Protect each caller's default branch with a required **Engineering quality gate** check, no direct pushes, and review for policy, workflow, lockfile, build/test and suppression changes, if the plan permits. The initializer does not use administrator credentials or silently configure branch protection. Confirm the first actual check name in GitHub before requiring it.
 
 ## The same command everywhere
 
