@@ -21,6 +21,38 @@ A central, language-independent engineering quality baseline for PowerThomas pro
 
 Document and review any risk exception with an owner, reason and expiry. Never silence failures, weaken checks, alter expected test results or bypass the gate merely to obtain a green build.
 
+## Consistent verification from development to release
+
+- Define one versioned validation contract per profile (for example `npm run verify`, `dotnet` build/test with centrally configured analyzers, or a shared PowerShell verification entry point).
+- Run the same required checks, rule configurations, severity thresholds, locked dependency versions and compatible tool versions locally, in cloud coding agents, in pull-request CI and before release. Local hooks can provide early feedback but are not the enforcement boundary.
+- A release must be built and verified from the exact release commit, including production bundling, package contents, and project-specific smoke tests. Publish only verified artifacts; record the source commit, policy/tool versions and artifact digest. Never rebuild a different unverified artifact for publication.
+- Prefer centrally maintained, versioned packages when useful: npm shared ESLint/Prettier configuration for JavaScript, TypeScript, React and PCF; NuGet/MSBuild shared analyzers and rules for C#; a versioned PowerShell module or settings package for analyzer rules. GitHub Packages is a candidate for npm/NuGet distribution; support for private packages must be tested with authorized cloud agents and CI. Never embed credentials or rely on a local Docker environment.
+
+## Maintainability, simplicity and resource efficiency
+
+Use the simplest implementation that meets requirements, not the shortest code at any cost. Prefer supported platform and language APIs, cohesive functions, clear names, explicit errors and type safety over unnecessary abstraction, large frameworks or speculative features. A more complex approach requires evidence (correctness, reliability, accessibility, performance or platform constraints).
+
+Add enforceable, profile-specific checks for:
+- Unused imports, variables, unreachable/dead code, duplicate code, excessive nesting and complexity. Start with strict, documented recommended rule sets; calibrate explicit complexity and duplication thresholds using pilot projects, not arbitrary line counts.
+- Unused direct dependencies, unnecessary transitive dependencies, duplicated libraries, version drift and lockfile consistency. Prefer native capabilities when suitable; review new dependencies for need, licensing, security and maintenance. Dynamic/build-time dependencies require validation rather than blind deletion.
+- Production artifact size, bundle composition and regression budgets where relevant. Measure actual build output instead of assuming import style alone reduces size. Profile runtime behavior for important paths (latency, allocation, rendering, network requests); keep performance checks meaningful for the project.
+- Architecture and supported API usage: lint/structural rules where feasible, broader security checks guided by OWASP ASVS for web-facing applications, and human or AI-assisted code review for design choices that cannot be measured mechanically.
+
+A successful static analysis does not prove a design is optimal. A reviewer should look for needless code and dependencies, repeated work, poor error handling and misuse of platform APIs.
+
+## Strict rules and centralized exceptions
+
+Enable strict applicable lint/analyzer rules and fail on blocking diagnostics. Aim for zero warnings from required rule sets after the initial baseline is established. Do not blanket-enable mutually conflicting or irrelevant rules. A project may not silently weaken the shared policy, add suppression comments, lower thresholds or skip gates. Store approved exceptions in a centrally versioned registry with repository/profile, rule ID, exact scope, rationale, risk, compensating check, approver, approval date and expiry or review date. CI should validate the registry and reject unapproved or expired deviations. A central policy change requires review and a passing test in the affected profiles.
+
+## PCF-specific standards
+
+- Prefer documented PCF `context` APIs (including `context.webAPI` where supported) over global Xrm objects or access to the host application DOM. Verify target host limitations; Dataverse-dependent Web API is not supported in Canvas PCF.
+- Prefer React controls with supported Power Apps platform libraries when they meet the requirements. Declare only the necessary platform libraries/resources and feature usage in the manifest. Remove unused Fluent declarations if Fluent is not used. Supported shared React and Fluent libraries need not be bundled again; bundle other required code safely and avoid external script loading.
+- Verify lifecycle behavior: do not call `notifyOutputChanged` unnecessarily, perform only necessary updates in `updateView`, avoid repeated or redundant API calls, and clean up timers, observers and event listeners in `destroy`. Include host-aware tests for responsiveness, accessibility, and error handling.
+- Validate the manifest and production build; review bundle size and dependencies; package the control in a solution with the correct version and run applicable solution-quality checks. For releases, verify the actual package and test in a non-production host before publishing.
+
+References: [Microsoft PCF best practices](https://learn.microsoft.com/en-us/power-apps/developer/component-framework/code-components-best-practices), [React platform libraries](https://learn.microsoft.com/en-us/power-apps/developer/component-framework/react-controls-platform-libraries), [PCF limitations](https://learn.microsoft.com/en-us/power-apps/developer/component-framework/limitations), [OWASP ASVS](https://asvs.owasp.org/).
+
 ## Initial technology profiles (planned)
 
 | Profile | Suggested toolchain |
