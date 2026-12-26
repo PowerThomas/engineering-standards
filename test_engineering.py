@@ -1,3 +1,4 @@
+import datetime
 import json
 import tempfile
 import unittest
@@ -13,6 +14,9 @@ class OnboardingTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name).resolve()
+        identity = patch.dict(e.os.environ, {"GITHUB_REPOSITORY": "PowerThomas/unrelated"})
+        identity.start()
+        self.addCleanup(identity.stop)
         self.addCleanup(self.temp.cleanup)
         (self.root / "package.json").write_text(json.dumps({"scripts": {"test:ci": "node --test", "build": "tsc"}}))
         (self.root / "tsconfig.json").write_text("{}")
@@ -82,6 +86,43 @@ class OnboardingTests(unittest.TestCase):
     def test_pcf_detection(self):
         (self.root / "ControlManifest.Input.xml").write_text("<manifest/>")
         self.assertEqual(e.detect(self.root), "pcf")
+
+    def test_registry_digest_is_current(self):
+        for repo in {x["repository"] for x in e.read_json(Path(e.__file__).parent / "exceptions.json")["exceptions"]}:
+            self.assertTrue(e.load_exceptions(Path(e.__file__).parent / "exceptions.json", repo, "pcf", datetime.date(2026, 12, 26)))
+
+    def test_exception_applies_only_to_named_repository(self):
+        (self.root / "ControlManifest.Input.xml").write_text("<manifest/>")
+        config = self.root / ".engineering/node-tools/eslint.config.mjs"
+        with patch.dict(e.os.environ, {"GITHUB_REPOSITORY": "PowerThomas/pcf-navigation-manager"}), patch.object(e, "datetime", wraps=datetime) as clock:
+            clock.date.today.return_value = datetime.date(2026, 12, 27)
+            clock.date.fromisoformat = datetime.date.fromisoformat
+            e.init(self.root, "pcf", REF, False)
+        self.assertIn("files: ['core/host/platform-access.ts'], rules: { 'no-restricted-globals': 'off' }", config.read_text())
+        # Copying the approved configuration into another repository must fail the gate.
+        with self.assertRaisesRegex(SystemExit, "Managed policy file changed"):
+            e.verify(self.root)
+
+    def test_registry_tampering_blocks(self):
+        self.initialize()
+        (self.root / ".engineering/exceptions.json").write_text('{"exceptions": []}')
+        with self.assertRaisesRegex(SystemExit, "registry does not match"):
+            e.verify(self.root)
+
+    def test_invalid_exceptions_are_rejected(self):
+        valid = e.read_json(Path(e.__file__).parent / "exceptions.json")["exceptions"][0]
+        today = datetime.date(2026, 12, 27)
+        e.check_exception(valid, today)
+        cases = {
+            "expired": ({}, datetime.date(2027, 7, 1)),
+            "Incomplete": ({"approver": " "}, today),
+            "cannot be excepted": ({"rule": "no-eval"}, today),
+            "exactly one": ({"path": "core/**/*.ts"}, today),
+            "approval period": ({"expires": "2030-01-01"}, today),
+        }
+        for message, (change, day) in cases.items():
+            with self.subTest(message), self.assertRaisesRegex(SystemExit, message):
+                e.check_exception({**valid, **change}, day)
 
     def test_powershell_detection_and_gate(self):
         (self.root / "package.json").unlink()

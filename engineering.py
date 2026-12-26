@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bootstrap and verify a single project against the PowerThomas engineering policy."""
 import argparse
+import datetime
 import hashlib
 import os
 import json
@@ -10,11 +11,17 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 REPO = "PowerThomas/engineering-standards"
 PROFILES = ("typescript", "pcf", "powershell")
 NODE_FILES = ("node-tools/package.json", "node-tools/package-lock.json")
 NODE_DIGESTS = {'node-tools/package.json': 'dbd7dc309e09bc93b49ce87b0f00ec2317da3e34d108864ba3e33ebaac562509', 'node-tools/package-lock.json': '499b3b78922ffbdb4d00b4664b0b3eb0ba8d991cf80269bc273df0d7b6644015'}
+EXCEPTIONS_FILE = "exceptions.json"
+EXCEPTIONS_DIGEST = "7d3501ac4d22f50906f187599f89be420511cdae21e9ce5d12dac7e41b0f09a0"
+EXCEPTION_FIELDS = {"id", "repository", "profile", "rule", "path", "rationale", "risk", "compensating_check", "approver", "approved", "expires"}
+# Only rules listed here can ever be excepted; everything else stays mandatory for every project.
+EXCEPTABLE_RULES = ("no-restricted-globals",)
+MAX_EXCEPTION_DAYS = 366
 IGNORE = ["node_modules", ".git", "out", "dist", "build", "coverage", "generated", "obj", "bin", ".engineering"]
 ESLINT = """import js from '@eslint/js';
 import { fixupConfigRules } from '@eslint/compat';
@@ -111,16 +118,52 @@ def detect(root):
         return "powershell"
     die("No supported existing project found. Scaffold PCF/TypeScript or PowerShell first.")
 
+def repository(root):
+    """The owner/name identity; CI supplies it, locally it comes from the origin remote."""
+    name = os.environ.get("GITHUB_REPOSITORY")
+    if name:
+        return name
+    result = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True, check=False)
+    match = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$", result.stdout.strip())
+    return match.group(1) if match else ""
+
+def check_exception(entry, today):
+    if set(entry) != EXCEPTION_FIELDS or not all(isinstance(v, str) and v.strip() for v in entry.values()):
+        die(f"Incomplete exception: {entry.get('id', 'unknown')}")
+    if entry["profile"] not in ("typescript", "pcf") or entry["rule"] not in EXCEPTABLE_RULES:
+        die(f"Exception {entry['id']} targets a rule or profile that cannot be excepted")
+    if not re.fullmatch(r"(?:[\w-]+/)*[\w-]+\.tsx?", entry["path"]):
+        die(f"Exception {entry['id']} must name exactly one TypeScript file")
+    approved = datetime.date.fromisoformat(entry["approved"])
+    expires = datetime.date.fromisoformat(entry["expires"])
+    if not approved <= expires <= approved + datetime.timedelta(days=MAX_EXCEPTION_DAYS):
+        die(f"Exception {entry['id']} has an invalid approval period")
+    if today > expires:
+        die(f"Exception {entry['id']} expired on {expires}; review it centrally")
+
+def load_exceptions(path, repo, profile, today=None):
+    text = path.read_text(encoding="utf-8")
+    if hashlib.sha256(text.encode()).hexdigest() != EXCEPTIONS_DIGEST:
+        die("Exception registry does not match this policy version")
+    entries = [e for e in json.loads(text)["exceptions"] if e.get("repository", "").lower() == repo.lower() and e.get("profile") == profile]
+    for entry in entries:
+        check_exception(entry, today or datetime.date.today())
+    return entries
+
+def eslint_config(profile, exceptions):
+    cfg = ESLINT
+    if profile != "pcf":
+        cfg = cfg.replace("      'no-restricted-globals': ['error', 'Xrm'],\n", "")
+    blocks = "".join(f",\n  // {e['id']}, expires {e['expires']}\n  {{ files: ['{e['path']}'], rules: {{ '{e['rule']}': 'off' }} }}" for e in exceptions)
+    return cfg.removesuffix("\n];\n") + blocks + "\n];\n"
+
 def policy(profile):
     return {"version": VERSION, "profile": profile, "pcf_bundle_max_bytes": 1048576 if profile == "pcf" else None}
 
-def expected_files(profile):
+def expected_files(profile, exceptions=()):
     files = {"policy.json": json.dumps(policy(profile), indent=2) + "\n", "gitleaks.toml": GITLEAKS, ".gitleaksignore": "", ".gitignore": "node-tools/node_modules/\n__pycache__/\n"}
     if profile in ("typescript", "pcf"):
-        cfg = ESLINT
-        if profile != "pcf":
-            cfg = cfg.replace("      'no-restricted-globals': ['error', 'Xrm'],\n", "")
-        files.update({"node-tools/eslint.config.mjs": cfg, "prettier.json": PRETTIER, "prettier.ignore": PRETTIER_IGNORE})
+        files.update({"node-tools/eslint.config.mjs": eslint_config(profile, exceptions), "prettier.json": PRETTIER, "prettier.ignore": PRETTIER_IGNORE})
     else:
         files["verify-powershell.ps1"] = PS
     return files
@@ -151,7 +194,10 @@ def init(root, profile, ref, install):
     if detect(root) != profile:
         die("Selected profile does not match detected project.")
     managed = root / ".engineering"
-    files = {managed / name: content for name, content in expected_files(profile).items()}
+    registry = Path(__file__).parent / EXCEPTIONS_FILE
+    exceptions = load_exceptions(registry, repository(root), profile)
+    files = {managed / name: content for name, content in expected_files(profile, exceptions).items()}
+    files[managed / EXCEPTIONS_FILE] = registry.read_text(encoding="utf-8")
     if profile in ("typescript", "pcf"):
         for name in NODE_FILES:
             path = Path(__file__).parent / name
@@ -195,7 +241,10 @@ def verify(root, required_profile=None):
         die("Unknown or unexpected profile")
     if detect(root) != profile:
         die("Project no longer matches profile")
-    for name, expected in expected_files(profile).items():
+    exceptions = load_exceptions(managed / EXCEPTIONS_FILE, repository(root), profile)
+    for entry in exceptions:
+        print(f"Approved exception {entry['id']}: {entry['rule']} in {entry['path']} until {entry['expires']}")
+    for name, expected in expected_files(profile, exceptions).items():
         if (managed / name).read_text(encoding="utf-8") != expected:
             die(f"Managed policy file changed: {name}")
     if profile in ("typescript", "pcf"):
@@ -265,7 +314,7 @@ def main():
         ref = args.ref
         if not ref:
             standards = Path(__file__).parent
-            paths = ["engineering.py", *NODE_FILES, ".github/workflows/quality.yml"]
+            paths = ["engineering.py", EXCEPTIONS_FILE, *NODE_FILES, ".github/workflows/quality.yml"]
             status = subprocess.check_output(["git", "-C", str(standards), "status", "--porcelain", "--", *paths], text=True)
             if status.strip():
                 die("Standards checkout has uncommitted policy files; use a reviewed clean commit.")

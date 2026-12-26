@@ -1,4 +1,4 @@
-# Pilot onboarding (0.1.0)
+# Pilot onboarding (0.2.0)
 
 This is the first executable implementation of the policy, for a single existing TypeScript/npm, PCF/npm or PowerShell project. It is not a universal scanner and does not scaffold the application itself. For a new PCF control, first run Microsoft's `pac pcf init --run-npm-install` as appropriate, then run the initializer from the clean central standards checkout.
 
@@ -41,7 +41,14 @@ The generated caller runs for pull requests, main pushes, v-prefixed tags, weekl
 
 ### Exceptions and updating
 
-This initial version rejects local suppression and modified central configuration; it does not yet support granular exception execution. Maintain approvals in the central repository, recording scope, rule, rationale, risk, compensating check, approver, review and expiry. Until the granular registry is implemented, make exceptions through a reviewed versioned policy change, not by editing generated files. For an upgrade, review changes and regenerate in a branch. The current initializer refuses different managed file contents. A migration/upgrade command is a future increment.
+Local suppressions and modified central configuration are always rejected. A deviation is approved in the central `exceptions.json`, through a reviewed pull request in this repository. Each entry names one repository, one rule and exactly one file, and records rationale, risk, compensating check, approver, approval date and expiry (at most one year).
+
+- Only rules in `EXCEPTABLE_RULES` can be excepted, currently `no-restricted-globals`.
+- The registry is copied into `.engineering/` and checked against a digest in the verifier. An entry has no effect in another repository.
+- An expired entry fails the gate, including the weekly scheduled run. Renewing it is a deliberate central change.
+- After editing `exceptions.json`, update `EXCEPTIONS_DIGEST` in `engineering.py` and the verifier hash in `quality.yml`; the self-tests check both.
+
+For an upgrade, review changes and regenerate in a branch. The initializer refuses different managed file contents, so remove `.engineering/` and the generated workflow first and run `init` again from the reviewed commit. A migration command is a future increment.
 
 ### Limits
 
