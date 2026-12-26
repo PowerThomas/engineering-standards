@@ -98,10 +98,41 @@ class OnboardingTests(unittest.TestCase):
             clock.date.today.return_value = datetime.date(2026, 12, 27)
             clock.date.fromisoformat = datetime.date.fromisoformat
             e.init(self.root, "pcf", REF, False)
-        self.assertIn("files: ['core/host/platform-access.ts'], rules: { 'no-restricted-globals': 'off' }", config.read_text())
+        self.assertIn("files: ['core/host/platform-access.ts'], rules: { 'no-restricted-syntax': 'off' }", config.read_text())
         # Copying the approved configuration into another repository must fail the gate.
         with self.assertRaisesRegex(SystemExit, "Managed policy file changed"):
             e.verify(self.root)
+
+    def test_format_never_touches_managed_or_generated_files(self):
+        self.initialize()
+        (self.root / "generated").mkdir()
+        (self.root / "generated/types.ts").write_text("export {}")
+        with patch.object(e, "run") as mock_run:
+            e.format_project(self.root)
+        command = mock_run.call_args.args[0]
+        self.assertIn("--write", command)
+        self.assertEqual([a for a in command if a.startswith("./")], ["./main.ts", "./package.json", "./tsconfig.json"])
+
+    def test_upgrade_replaces_managed_files_and_repins_other_callers(self):
+        self.initialize()
+        config = self.root / ".engineering/node-tools/eslint.config.mjs"
+        config.write_text("older release")
+        agent = self.root / "AGENTS.md"
+        agent.write_text("Own text\n\n<!-- engineering-standards:begin -->\nold\n<!-- engineering-standards:end -->\nMore\n")
+        release = self.root / ".github/workflows/release.yml"
+        release.write_text(f"    uses: {e.REPO}/.github/workflows/quality.yml@{REF}\n")
+        with self.assertRaises(SystemExit):
+            e.init(self.root, "typescript", "2" * 40, False)
+        self.assertEqual(config.read_text(), "older release")
+        e.init(self.root, "typescript", "2" * 40, False, upgrade=True)
+        self.assertNotEqual(config.read_text(), "older release")
+        self.assertEqual(agent.read_text(), "Own text\n\n" + e.BLOCK + "More\n")
+        self.assertIn("2" * 40, release.read_text())
+        self.assertIn("2" * 40, (self.root / ".github/workflows/engineering.yml").read_text())
+
+    def test_upgrade_requires_an_onboarded_project(self):
+        with self.assertRaisesRegex(SystemExit, "Nothing to upgrade"):
+            e.init(self.root, "typescript", REF, False, upgrade=True)
 
     def test_registry_tampering_blocks(self):
         self.initialize()
