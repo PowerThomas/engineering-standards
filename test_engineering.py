@@ -31,7 +31,9 @@ class OnboardingTests(unittest.TestCase):
         self.initialize()
         self.assertIn("Existing instructions", (self.root / "AGENTS.md").read_text())
         self.assertEqual((self.root / "AGENTS.md").read_text().count("engineering-standards:begin"), 1)
-        self.assertIn(REF, (self.root / ".github/workflows/engineering.yml").read_text())
+        workflow = (self.root / ".github/workflows/engineering.yml").read_text()
+        self.assertIn(REF, workflow)
+        self.assertIn("branches: [main, master]", workflow)
         self.assertEqual(e.read_json(self.root / ".engineering/policy.json")["profile"], "typescript")
 
     def test_existing_workflow_not_overwritten(self):

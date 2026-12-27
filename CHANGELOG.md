@@ -1,0 +1,30 @@
+# Changelog
+
+The version is the one in `engineering.py`. Projects stay on their version until you [upgrade](docs/setup.md#upgrade-a-project) them.
+
+## 1.0.0 - 2026-12-27
+
+The standards are in use in several projects, so this is no longer a pilot.
+
+- Rewrote the documentation: what is checked today, how to set it up, and how to make your own version.
+- The generated workflow also runs on pushes to `master`. Until now, projects with that default branch were not checked after a merge.
+- Added lessons from the first PowerShell project.
+- No rule was added or changed.
+
+## 0.3.1 - 2026-12-27
+
+- Moved exception EXC-0001 to the new name of the Model-Driven Toolkit repository.
+- The repository is public, with the MIT license.
+
+## 0.3.0 - 2026-12-26
+
+- Added the `format` command and `init --upgrade`.
+- Applied the lessons from the first PCF project.
+
+## 0.2.0 - 2026-12-26
+
+- Added exceptions that are approved centrally, for one file, with an end date.
+
+## 0.1.0 - 2026-12-26
+
+- First version, with profiles for TypeScript, PCF and PowerShell.
