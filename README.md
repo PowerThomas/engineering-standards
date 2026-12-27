@@ -75,7 +75,7 @@ MegaLinter is a candidate for bundling multiple lint tools; code and dependency 
 
 ## GitHub visibility and access
 
-This repository is private initially. Private callers owned by PowerThomas can use shared reusable workflows after Actions access is configured. A public caller cannot directly use a private reusable workflow. Before making any part public, review contents, history, and access; no credentials, client data or internal system details belong here. Public and private security feature availability depends on the GitHub plan.
+This repository is public, so public and private projects can call its reusable workflows. Approved exceptions are public too. No credentials, client data or internal system details belong here. Public and private security feature availability depends on the GitHub plan.
 
 ## References
 
