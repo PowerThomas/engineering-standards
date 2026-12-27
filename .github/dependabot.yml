@@ -1,0 +1,16 @@
+# Monthly updates within the current major version. A new major version is a deliberate choice.
+# node-tools is not listed: its lockfile is protected by a hash in engineering.py, so update it by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']

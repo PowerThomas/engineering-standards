@@ -58,6 +58,15 @@ A check that you can skip is only advice. In GitHub, go to **Settings** > **Rule
 - Require the status check `quality / Engineering quality gate`, and branches that are up to date.
 - Leave the bypass list empty.
 
+## Dependabot
+
+Copy [`.github/dependabot.yml`](https://github.com/PowerThomas/model-driven-toolkit/blob/main/.github/dependabot.yml) from the Model-Driven Toolkit, and remove the npm part if you don't use it. It asks for updates once a month and leaves out two things on purpose:
+
+- **New major versions.** You choose those yourself.
+- **These standards.** Dependabot can change the commit in your workflow, but not the managed files in your project. The check then fails. Use the [upgrade](#upgrade-a-project) command instead.
+
+Also turn these on in the repository settings: Dependabot alerts, Dependabot security updates, grouped security updates, and for a public repository Secret Protection with push protection. A security update for `.engineering/node-tools` belongs in this repository, because the files in your project are a protected copy.
+
 ## Release
 
 The gate does not publish anything. Let your release job depend on it, so that it only runs for a commit that passed:

@@ -2,6 +2,10 @@
 
 The version is the one in `engineering.py`. Projects stay on their version until you [upgrade](docs/setup.md#upgrade-a-project) them.
 
+## Unreleased
+
+- Added how to use Dependabot next to these standards. Documentation only, so there is nothing to upgrade.
+
 ## 1.1.0 - 2026-12-28
 
 - Added how to choose versions: LTS first, then the newest stable version within a major version.
