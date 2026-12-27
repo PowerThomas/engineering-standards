@@ -94,7 +94,7 @@ class OnboardingTests(unittest.TestCase):
     def test_exception_applies_only_to_named_repository(self):
         (self.root / "ControlManifest.Input.xml").write_text("<manifest/>")
         config = self.root / ".engineering/node-tools/eslint.config.mjs"
-        with patch.dict(e.os.environ, {"GITHUB_REPOSITORY": "PowerThomas/pcf-navigation-manager"}), patch.object(e, "datetime", wraps=datetime) as clock:
+        with patch.dict(e.os.environ, {"GITHUB_REPOSITORY": "PowerThomas/model-driven-toolkit"}), patch.object(e, "datetime", wraps=datetime) as clock:
             clock.date.today.return_value = datetime.date(2026, 12, 27)
             clock.date.fromisoformat = datetime.date.fromisoformat
             e.init(self.root, "pcf", REF, False)
