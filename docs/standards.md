@@ -15,6 +15,17 @@ The verifier checks what a tool can measure. This page describes the rest: what 
 - Commit the lockfile. Pin GitHub Actions to a full commit SHA.
 - Remove what is no longer used, after checking that the build and dynamic imports don't need it.
 
+## Versions
+
+Predictable is better than new. For tools, runtimes and dependencies:
+
+1. **Use the LTS version** (Long Term Support) when there is one, for example for Node.js, PowerShell and .NET.
+2. **No LTS?** Use the newest stable version within the current major version.
+3. **Move to a new major version later**, when it has been out for a few months and the tools around it support it.
+4. **Install security fixes right away**, separate from other updates.
+
+Pin the exact version, so that everybody and CI use the same one. Try an update of these standards on a real project before you merge it.
+
 ## Tests
 
 - Changed behavior gets a test, including the case where it fails.

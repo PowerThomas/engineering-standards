@@ -13,15 +13,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Validate policy snapshot before executing project code
         shell: bash
         run: |
-          echo 'cf2e260a30af2945b978e109765473f2f57b00f7f93f557295c7c5fca5d14168  .engineering/engineering.py' | sha256sum --check --strict
-      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+          echo '68645c2a99a0a2eee6d2e9bb5b2c572232a0bd89eb764cab72dc921d9b9fc71d  .engineering/engineering.py' | sha256sum --check --strict
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         if: inputs.profile == 'typescript' || inputs.profile == 'pcf'
         with:
           node-version: '24.24.0'
@@ -30,8 +30,8 @@ jobs:
         if: inputs.profile == 'powershell'
         shell: pwsh
         run: |
-          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force -Confirm:$false
-          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -Confirm:$false
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force -Confirm:$false
+          Install-Module Pester -RequiredVersion 5.9.2 -Scope CurrentUser -Force -Confirm:$false
       - name: Install verified Gitleaks binary
         shell: bash
         run: |
