@@ -1,4 +1,4 @@
-# Pilot onboarding (0.3.0)
+# Pilot onboarding (0.3.1)
 
 This is the first executable implementation of the policy, for a single existing TypeScript/npm, PCF/npm or PowerShell project. It is not a universal scanner and does not scaffold the application itself. For a new PCF control, first run Microsoft's `pac pcf init --run-npm-install` as appropriate, then run the initializer from the clean central standards checkout.
 
@@ -66,6 +66,7 @@ Local suppressions and modified central configuration are always rejected. A dev
 - Only rules in `EXCEPTABLE_RULES` can be excepted, currently `no-restricted-syntax`, which guards the global Client API in PCF projects.
 - The registry is copied into `.engineering/` and checked against a digest in the verifier. An entry has no effect in another repository.
 - An expired entry fails the gate, including the weekly scheduled run. Renewing it is a deliberate central change.
+- Renaming a repository ends its exceptions. Update `repository` here, rename the repository, then upgrade the project.
 - After editing `exceptions.json`, update `EXCEPTIONS_DIGEST` in `engineering.py` and the verifier hash in `quality.yml`; the self-tests check both.
 
 To upgrade a project, check out the reviewed standards commit and run this from a branch of the project:
