@@ -24,6 +24,8 @@ Predictable is better than new. For tools, runtimes and dependencies:
 3. **Move to a new major version later**, when it has been out for a few months and the tools around it support it.
 4. **Install security fixes right away**, separate from other updates.
 
+Dependabot does the routine: once a month, in one pull request, within the current major version. See the [setup](setup.md#dependabot).
+
 Pin the exact version, so that everybody and CI use the same one. Try an update of these standards on a real project before you merge it.
 
 ## Tests
