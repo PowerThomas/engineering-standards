@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.3.1"
+VERSION = "1.0.0"
 REPO = "PowerThomas/engineering-standards"
 PROFILES = ("typescript", "pcf", "powershell")
 NODE_FILES = ("node-tools/package.json", "node-tools/package-lock.json")
@@ -181,7 +181,7 @@ def caller(ref, profile):
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, master]
     tags: ['v*']
   schedule:
     - cron: '0 7 * * 1'
@@ -318,7 +318,7 @@ def verify(root, required_profile=None):
                 size = bundle.stat().st_size
                 print(f"{bundle.relative_to(root)}: {size} bytes")
                 if size > policy(profile)["pcf_bundle_max_bytes"]:
-                    die("PCF bundle exceeds pilot 1 MiB budget")
+                    die("PCF bundle exceeds the 1 MiB budget")
     else:
         run(["pwsh", "-NoProfile", "-File", ".engineering/verify-powershell.ps1"], root)
         audit = root / "engineering-dependency-audit.ps1"

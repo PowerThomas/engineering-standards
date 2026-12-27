@@ -1,0 +1,53 @@
+# The standards
+
+The verifier checks what a tool can measure. This page describes the rest: what I expect from code, and what to look for in a review.
+
+## Keep it simple
+
+- Use the simplest solution that meets the requirement. That is not the same as the shortest code.
+- Prefer what the platform or language already offers over a new dependency or your own version of it.
+- Write small functions with clear names and explicit errors.
+- Don't build for a future that nobody asked for. More complexity needs a reason you can show.
+
+## Dependencies
+
+- Add a dependency only when it earns its place. Look at its need, license, security and maintenance.
+- Commit the lockfile. Pin GitHub Actions to a full commit SHA.
+- Remove what is no longer used, after checking that the build and dynamic imports don't need it.
+
+## Tests
+
+- Changed behavior gets a test, including the case where it fails.
+- Never change an expected result only to make a test pass.
+- A mock proves your assumption, not the platform. Test against the real host before a release, and write down what you tested.
+
+## Exceptions
+
+Don't silence a rule. Fix the finding, or request an [exception](setup.md#exceptions) with a reason, a risk, a check that compensates for it, and an end date.
+
+## Releases
+
+- Release only from a commit that passed the gate.
+- Publish the artifact that you verified. Don't rebuild it afterwards.
+- Keep the changelog and the version number in step with the release.
+
+## Secrets and customer data
+
+No credentials, customer names, tenant details or exports from a real environment in a repository, also not in a test file or in the history. Gitleaks finds keys and tokens. It does not recognize a customer name, so look at your changes before you commit.
+
+## PCF
+
+- Power Fx first. If a maker can do it with a formula, it doesn't belong in a control.
+- Use the documented [`context` APIs](https://learn.microsoft.com/en-us/power-apps/developer/component-framework/reference/), not the global `Xrm` object or the page around the control.
+- Use the [platform libraries](https://learn.microsoft.com/en-us/power-apps/developer/component-framework/react-controls-platform-libraries) for React and Fluent, and declare only what you use.
+- Call `notifyOutputChanged` only when an output changed. Clean up timers and listeners in `destroy`.
+- Check keyboard use, screen readers and small screens in the app itself.
+
+Microsoft's [best practices for code components](https://learn.microsoft.com/en-us/power-apps/developer/component-framework/code-components-best-practices) are the starting point.
+
+## PowerShell
+
+- Everything that changes something supports `-WhatIf` and asks for confirmation.
+- Return objects, not formatted text, so others can build on your command.
+- Report what could not be checked. An incomplete result must never look like a good one.
+- Export only the commands that users need.
