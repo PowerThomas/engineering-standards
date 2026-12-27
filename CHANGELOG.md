@@ -2,6 +2,15 @@
 
 The version is the one in `engineering.py`. Projects stay on their version until you [upgrade](docs/setup.md#upgrade-a-project) them.
 
+## 1.1.0 - 2026-12-28
+
+- Added how to choose versions: LTS first, then the newest stable version within a major version.
+- Updated PSScriptAnalyzer to 1.25.0, Pester to 5.9.2 and eslint-plugin-security to 4.2.1. The last one adds a rule that finds invisible characters in code.
+- Updated the GitHub Actions `checkout` and `setup-node` within version 6.
+- TypeScript for the linter stays on 5.9.3, because typescript-eslint does not support version 7 yet.
+
+To upgrade a PowerShell project, install the new versions of PSScriptAnalyzer and Pester on your computer too.
+
 ## 1.0.0 - 2026-12-27
 
 The standards are in use in several projects, so this is no longer a pilot.

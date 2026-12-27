@@ -9,7 +9,7 @@ The setup points to my repository and my rules. If you want to use this for your
 - Git and Python 3.10 or later
 - [Gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1 in your `PATH`
 - For TypeScript and PCF: Node.js 24 with npm
-- For PowerShell: PowerShell 7, PSScriptAnalyzer 1.24.0 and Pester 5.7.1
+- For PowerShell: PowerShell 7, PSScriptAnalyzer 1.25.0 and Pester 5.9.2
 
 The versions matter: CI uses the same ones.
 
