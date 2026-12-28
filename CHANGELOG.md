@@ -2,9 +2,11 @@
 
 The version is the one in `engineering.py`. Projects stay on their version until you [upgrade](docs/setup.md#upgrade-a-project) them.
 
-## Unreleased
+## 1.2.0 - 2026-12-28
 
-- Added how to use Dependabot next to these standards. Documentation only, so there is nothing to upgrade.
+- The checks skip `.astro`, the folder with files that Astro generates. No other rule changed, so other projects do not need to upgrade.
+- Added lessons for an Astro site.
+- Added how to use Dependabot next to these standards.
 
 ## 1.1.0 - 2026-12-28
 

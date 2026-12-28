@@ -110,6 +110,11 @@ An exception is approved in [`exceptions.json`](../exceptions.json), through a p
 - **Use different names** for the `.pcfproj` and the `.cdsproj`. NuGet rejects two projects with the same name.
 - **Outputs before events.** Raise a custom event only after the host has read the new outputs, and test the timing in a real app.
 
+### Astro
+
+- **Use the TypeScript profile.** Add `"prepare": "astro sync"` to your scripts, so the content types exist when `tsc` runs.
+- **Check the components yourself.** ESLint, Prettier and `tsc` do not read `.astro` files. Start `test:ci` with `astro check`.
+
 ### PowerShell
 
 - **Test the request, not only the mock.** All tests passed while Dataverse refused a request without a content type. A small local web server in the test now catches that.

@@ -109,6 +109,8 @@ class OnboardingTests(unittest.TestCase):
         self.initialize()
         (self.root / "generated").mkdir()
         (self.root / "generated/types.ts").write_text("export {}")
+        (self.root / ".astro").mkdir()
+        (self.root / ".astro/content.d.ts").write_text("export {}")
         with patch.object(e, "run") as mock_run:
             e.format_project(self.root)
         command = mock_run.call_args.args[0]
