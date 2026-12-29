@@ -2,6 +2,11 @@
 
 The version is the one in `engineering.py`. Projects stay on their version until you [upgrade](docs/setup.md#upgrade-a-project) them.
 
+## 1.3.0 - 2026-12-29
+
+- `no-restricted-properties`, which guards `window.parent` in PCF projects, can now have an exception too. An HTML web resource on a form has no other supported way to reach that form.
+- Added EXC-0002 for Form Blocks in `model-driven-toolkit`. No other rule changed, so other projects do not need to upgrade.
+
 ## 1.2.0 - 2026-12-28
 
 - The checks skip `.astro`, the folder with files that Astro generates. No other rule changed, so other projects do not need to upgrade.
