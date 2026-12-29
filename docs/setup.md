@@ -95,7 +95,7 @@ It replaces the managed files and points every workflow to the new commit. Use a
 
 An exception is approved in [`exceptions.json`](../exceptions.json), through a pull request in this repository. Each one is for one repository, one rule and one file, and lasts at most a year.
 
-- Only the rules in `EXCEPTABLE_RULES` can have one. At the moment that is `no-restricted-syntax`, which guards the global Client API in PCF projects.
+- Only the rules in `EXCEPTABLE_RULES` can have one. At the moment those are `no-restricted-syntax`, which guards the global Client API in PCF projects, and `no-restricted-properties`, which guards the window around a control.
 - An expired exception fails the check, also in the weekly run.
 - Renaming a repository ends its exceptions. Change the name here first, then rename and upgrade the project.
 - After a change to `exceptions.json`, update `EXCEPTIONS_DIGEST` in `engineering.py` and the hash of `engineering.py` in `quality.yml`. The tests check both.
