@@ -70,11 +70,14 @@ jobs:
           python3 engineering.py init --project "$fixture" --profile "$PROFILE" --ref "$GITHUB_SHA"
           (cd "$fixture" && python3 .engineering/engineering.py verify)
           if [ "$PROFILE" = typescript ]; then
-            printf '\nconst unusedVariable = 5;\n' >> "$fixture/test.ts"
+            printf "\nconsole.log(escape('deprecated'));\n" >> "$fixture/test.ts"
           else
             printf '\nWrite-Host "unexpected"\n' >> "$fixture/Fixture.psm1"
           fi
-          if (cd "$fixture" && python3 .engineering/engineering.py verify); then
+          if (cd "$fixture" && python3 .engineering/engineering.py verify) 2>&1 | tee invalid.log; then
             echo "Deliberately invalid fixture unexpectedly passed"
             exit 1
+          fi
+          if [ "$PROFILE" = typescript ]; then
+            grep -q '@typescript-eslint/no-deprecated' invalid.log
           fi

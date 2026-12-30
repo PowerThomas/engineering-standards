@@ -23,12 +23,12 @@ An AI agent writes code quickly, and it can also quickly switch off a warning to
 
 | | TypeScript | PCF | PowerShell |
 | --- | --- | --- | --- |
-| Lint | ESLint strict, with security rules | Same, and no global `Xrm` or access to the parent page | PSScriptAnalyzer without warnings |
+| Lint | ESLint strict with type information, security rules, and no deprecated code | Same, and no global `Xrm` or access to the parent page | PSScriptAnalyzer without warnings |
 | Formatting | Prettier | Prettier | Not checked |
 | Complexity | At most 10 per function, 4 levels deep | Same | Not checked |
 | Types and build | `tsc` and your build | `tsc` and the production build | Not applicable |
 | Tests | Your `test:ci` script | Your `test:ci` script | Pester |
-| Dependencies | `npm audit`, high and critical | `npm audit`, high and critical | A check that you write for your project |
+| Dependencies | `npm audit`, from moderate | `npm audit`, from moderate | A check that you write for your project |
 | Size | Not checked | At most 1 MiB per control | Not checked |
 | Secrets | Gitleaks, files and full Git history | Same | Same |
 

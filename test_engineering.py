@@ -75,15 +75,39 @@ class OnboardingTests(unittest.TestCase):
     def test_workflow_orchestrator_pass_and_fail(self):
         self.initialize()
         (self.root / "package-lock.json").write_text("{}")
-        with patch.object(e, "run") as mock_run:
+        with patch.object(e, "run") as mock_run, patch.object(e, "audit_packages") as mock_audit:
             e.verify(self.root)
             args = [call.args[0] for call in mock_run.call_args_list]
             self.assertIn(["npm", "run", "test:ci"], args)
-            self.assertIn(["npm", "audit", "--audit-level=high"], args)
+            self.assertEqual([call.args[0] for call in mock_audit.call_args_list], [self.root / ".engineering/node-tools", self.root])
             self.assertEqual(args[-1][0:2], ["gitleaks", "git"])
         with patch.object(e, "run", side_effect=e.subprocess.CalledProcessError(1, ["npm", "ci"])):
             with self.assertRaises(e.subprocess.CalledProcessError):
                 e.verify(self.root)
+
+    def run_audit(self, report, approved=()):
+        with patch.object(e.shutil, "which", return_value="npm"), patch.object(e.subprocess, "run") as mock_run:
+            mock_run.return_value = e.subprocess.CompletedProcess([], 1, json.dumps(report), "")
+            e.audit_packages(self.root, approved)
+
+    def test_audit_blocks_from_moderate_and_accepts_only_the_approved_advisory(self):
+        def report(severity):
+            via = {"severity": severity, "name": "pkg", "title": "Bug", "url": "https://github.com/advisories/GHSA-aaaa-bbbb-cccc"}
+            return {"vulnerabilities": {"pkg": {"via": [via]}, "parent": {"via": ["pkg"]}}}
+        self.run_audit({"vulnerabilities": {}})
+        self.run_audit(report("low"))
+        self.run_audit(report("moderate"), ["GHSA-aaaa-bbbb-cccc"])
+        for severity in e.AUDIT_LEVELS:
+            with self.subTest(severity), self.assertRaisesRegex(SystemExit, "Known vulnerabilities"):
+                self.run_audit(report(severity), ["GHSA-dddd-eeee-ffff"])
+
+    def test_audit_without_a_result_blocks(self):
+        with self.assertRaisesRegex(SystemExit, "no result"):
+            self.run_audit({"error": {"code": "ENOTFOUND"}})
+
+    def test_audit_exception_does_not_change_the_lint_rules(self):
+        entry = {"id": "EXC-9999", "rule": "npm-audit", "path": "GHSA-aaaa-bbbb-cccc", "expires": "2027-01-01"}
+        self.assertEqual(e.eslint_config("typescript", [entry]), e.eslint_config("typescript", []))
 
     def test_pcf_detection(self):
         (self.root / "ControlManifest.Input.xml").write_text("<manifest/>")
@@ -153,6 +177,7 @@ class OnboardingTests(unittest.TestCase):
             "Incomplete": ({"approver": " "}, today),
             "cannot be excepted": ({"rule": "no-eval"}, today),
             "exactly one": ({"path": "core/**/*.ts"}, today),
+            "one advisory": ({"rule": "npm-audit"}, today),
             "approval period": ({"expires": "2030-01-01"}, today),
         }
         for message, (change, day) in cases.items():
