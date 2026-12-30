@@ -13,6 +13,8 @@ The verifier checks what a tool can measure. This page describes the rest: what 
 
 - Add a dependency only when it earns its place. Look at its need, license, security and maintenance.
 - Commit the lockfile. Pin GitHub Actions to a full commit SHA.
+- Don't use deprecated code. Replace it while the old way still works.
+- Fix every known vulnerability, also a moderate one and also in a build tool. No fix yet? Request an exception with an end date.
 - Remove what is no longer used, after checking that the build and dynamic imports don't need it.
 
 ## Versions

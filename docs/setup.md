@@ -45,7 +45,7 @@ python .engineering/engineering.py format
 
 ## What your project must provide
 
-**TypeScript and PCF:** a `package-lock.json`, a TypeScript configuration, and the npm scripts `test:ci` and `build`.
+**TypeScript and PCF:** a `package-lock.json`, a `tsconfig.json` that includes every TypeScript file, and the npm scripts `test:ci` and `build`.
 
 **PowerShell:** Pester tests, and a script `engineering-dependency-audit.ps1` in the root that fails when a dependency is not acceptable. If your project has no dependencies, let it fail as soon as one is added. There is a small [example](../fixtures/powershell/engineering-dependency-audit.ps1) in this repository.
 
@@ -93,9 +93,9 @@ It replaces the managed files and points every workflow to the new commit. Use a
 
 ## Exceptions
 
-An exception is approved in [`exceptions.json`](../exceptions.json), through a pull request in this repository. Each one is for one repository, one rule and one file, and lasts at most a year.
+An exception is approved in [`exceptions.json`](../exceptions.json), through a pull request in this repository. Each one is for one repository, one rule, and one file or advisory, and lasts at most a year.
 
-- Only the rules in `EXCEPTABLE_RULES` can have one. At the moment those are `no-restricted-syntax`, which guards the global Client API in PCF projects, and `no-restricted-properties`, which guards the window around a control.
+- Only the rules in `EXCEPTABLE_RULES` can have one. At the moment those are `no-restricted-syntax`, which guards the global Client API in PCF projects, `no-restricted-properties`, which guards the window around a control, and `npm-audit`, for a vulnerability without a fix. For that last one, `path` is the advisory, such as `GHSA-xxxx-xxxx-xxxx`.
 - An expired exception fails the check, also in the weekly run.
 - Renaming a repository ends its exceptions. Change the name here first, then rename and upgrade the project.
 - After a change to `exceptions.json`, update `EXCEPTIONS_DIGEST` in `engineering.py` and the hash of `engineering.py` in `quality.yml`. The tests check both.
@@ -109,6 +109,10 @@ An exception is approved in [`exceptions.json`](../exceptions.json), through a p
 - **Test every control against its own manifest.** With several controls in one project, `pcf-scripts` merges their types. The compiler then accepts a property that only another control has.
 - **Use different names** for the `.pcfproj` and the `.cdsproj`. NuGet rejects two projects with the same name.
 - **Outputs before events.** Raise a custom event only after the host has read the new outputs, and test the timing in a real app.
+
+- **Check which version the app loads.** The lint tools read the newest types of Fluent, but the app can load an older version. Look there before you replace deprecated code with the advised new way.
+- **An unnecessary check can be needed.** TypeScript does not know that the first item of a list can be missing. Correct the type, and keep the check.
+- **A vulnerability in a build tool.** When the maker of the tool has no update, try a safe version of only that package with `overrides` in `package.json`. Run the build and the tests, and remove it after the next update of the tool.
 
 ### Astro
 

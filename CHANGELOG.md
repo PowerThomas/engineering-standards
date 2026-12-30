@@ -2,6 +2,16 @@
 
 The version is the one in `engineering.py`. Projects stay on their version until you [upgrade](docs/setup.md#upgrade-a-project) them.
 
+## 1.4.0 - 2026-12-31
+
+- Deprecated code stops the check. TypeScript now uses the strictest rules of typescript-eslint, which also find forgotten promises, unsafe values and conditions that never change.
+- Three settings keep these rules useful. The test functions of Node may stand alone, because Node waits for them. A number in a text is fine, and so is a short arrow function without a result.
+- A moderate vulnerability stops the check too. Until now, only high and critical did.
+- When a vulnerability has no fix yet, one advisory can have an exception with an end date.
+- Every TypeScript file must be part of `tsconfig.json`, because the rules need its types.
+
+To upgrade a TypeScript or PCF project, expect new findings. For PowerShell, no rule changed.
+
 ## 1.3.0 - 2026-12-29
 
 - `no-restricted-properties`, which guards `window.parent` in PCF projects, can now have an exception too. An HTML web resource on a form has no other supported way to reach that form.
