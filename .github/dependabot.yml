@@ -1,5 +1,5 @@
 # Monthly updates within the current major version. A new major version is a deliberate choice.
-# node-tools is not listed: its lockfile is protected by a hash in engineering.py, so update it by hand.
+# node-tools and php-tools are not listed: a hash in engineering.py protects their lockfiles, so update them by hand.
 version: 2
 updates:
   - package-ecosystem: github-actions

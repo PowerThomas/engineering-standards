@@ -1,6 +1,6 @@
 # Setup
 
-This adds the checks to an existing project with TypeScript and npm, PCF and npm, or PowerShell. It does not create the project itself. For a new control, run `pac pcf init` first. A repository that mixes npm and PowerShell is not supported.
+This adds the checks to an existing project with TypeScript and npm, PCF and npm, PowerShell, or PHP and Composer. It does not create the project itself. For a new control, run `pac pcf init` first. A repository that mixes npm and PowerShell is not supported. A PHP project can contain scripts in another language, but the PHP profile does not lint those.
 
 The setup points to my repository and my rules. If you want to use this for your own projects, start with [your own version](adapting.md).
 
@@ -10,6 +10,7 @@ The setup points to my repository and my rules. If you want to use this for your
 - [Gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1 in your `PATH`
 - For TypeScript and PCF: Node.js 24 with npm
 - For PowerShell: PowerShell 7, PSScriptAnalyzer 1.25.0 and Pester 5.9.2
+- For PHP: PHP 8.4 with Composer 2
 
 The versions matter: CI uses the same ones.
 
@@ -29,7 +30,7 @@ It recognizes the kind of project and adds:
 
 It stops instead of overwriting files that it did not create. The lint tools stay in `.engineering/`, so they don't end up in your own dependencies.
 
-Useful options are `--profile typescript|pcf|powershell` to choose yourself, and `--project PATH` for another folder.
+Useful options are `--profile typescript|pcf|powershell|php` to choose yourself, and `--project PATH` for another folder.
 
 ## Run the checks
 
@@ -37,7 +38,7 @@ Useful options are `--profile typescript|pcf|powershell` to choose yourself, and
 python .engineering/engineering.py verify
 ```
 
-For TypeScript and PCF, format with this command and not with Prettier itself. Prettier would also rewrite the managed files, and then the check fails:
+For TypeScript, PCF and PHP, format with this command and not with Prettier itself. Prettier would also rewrite the managed files, and then the check fails:
 
 ```sh
 python .engineering/engineering.py format
@@ -48,6 +49,8 @@ python .engineering/engineering.py format
 **TypeScript and PCF:** a `package-lock.json`, a `tsconfig.json` that includes every TypeScript file, and the npm scripts `test:ci` and `build`.
 
 **PowerShell:** Pester tests, and a script `engineering-dependency-audit.ps1` in the root that fails when a dependency is not acceptable. If your project has no dependencies, let it fail as soon as one is added. There is a small [example](../fixtures/powershell/engineering-dependency-audit.ps1) in this repository.
+
+**PHP:** a `composer.json` and `composer.lock` in the root, the PHP versions you support under `require`, and the Composer script `test:ci`. Every PHP file outside `vendor` is checked. PHPStan only knows classes that Composer can load, so add the framework that runs your code under `require-dev`.
 
 ## Make it mandatory
 
@@ -65,7 +68,7 @@ Copy [`.github/dependabot.yml`](https://github.com/PowerThomas/model-driven-tool
 - **New major versions.** You choose those yourself.
 - **These standards.** Dependabot can change the commit in your workflow, but not the managed files in your project. The check then fails. Use the [upgrade](#upgrade-a-project) command instead.
 
-Also turn these on in the repository settings: Dependabot alerts, Dependabot security updates, grouped security updates, and for a public repository Secret Protection with push protection. A security update for `.engineering/node-tools` belongs in this repository, because the files in your project are a protected copy.
+Also turn these on in the repository settings: Dependabot alerts, Dependabot security updates, grouped security updates, and for a public repository Secret Protection with push protection. A security update for `.engineering/node-tools` or `.engineering/php-tools` belongs in this repository, because the files in your project are a protected copy.
 
 ## Release
 
@@ -96,6 +99,7 @@ It replaces the managed files and points every workflow to the new commit. Use a
 An exception is approved in [`exceptions.json`](../exceptions.json), through a pull request in this repository. Each one is for one repository, one rule, and one file or advisory, and lasts at most a year.
 
 - Only the rules in `EXCEPTABLE_RULES` can have one. At the moment those are `no-restricted-syntax`, which guards the global Client API in PCF projects, `no-restricted-properties`, which guards the window around a control, and `npm-audit`, for a vulnerability without a fix. For that last one, `path` is the advisory, such as `GHSA-xxxx-xxxx-xxxx`.
+- The PHP profile has no exceptions yet.
 - An expired exception fails the check, also in the weekly run.
 - Renaming a repository ends its exceptions. Change the name here first, then rename and upgrade the project.
 - After a change to `exceptions.json`, update `EXCEPTIONS_DIGEST` in `engineering.py` and the hash of `engineering.py` in `quality.yml`. The tests check both.
@@ -124,6 +128,11 @@ An exception is approved in [`exceptions.json`](../exceptions.json), through a p
 - **Test the request, not only the mock.** All tests passed while Dataverse refused a request without a content type. A small local web server in the test now catches that.
 - **Test the module as a user gets it.** Import it through the manifest and replace only the network and external programs.
 - **Try both sign-ins.** A script that works with your own account still has to prove itself as a service principal in a pipeline.
+
+### PHP
+
+- **Cover the other files yourself.** PHPStan and PHP_CodeSniffer do not read Twig, YAML or JavaScript. The check names the types of files that it skipped. Test those in `test:ci`.
+- **Test every PHP version you support.** The gate runs on one version. Use a matrix in your own workflow for the others.
 
 ## Limits
 

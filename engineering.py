@@ -11,11 +11,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 REPO = "PowerThomas/engineering-standards"
-PROFILES = ("typescript", "pcf", "powershell")
+PROFILES = ("typescript", "pcf", "powershell", "php")
 NODE_FILES = ("node-tools/package.json", "node-tools/package-lock.json")
 NODE_DIGESTS = {'node-tools/package.json': '527b9fcd7a0d3e77fa2919471c8b9441880fa0063bb3ba971e9ca0227fef101c', 'node-tools/package-lock.json': 'e60649fd1c2342dd61d7ccda5f543a335465028b313d63575ee937c6f08a54b5'}
+PHP_FILES = ("php-tools/composer.json", "php-tools/composer.lock")
+PHP_DIGESTS = {'php-tools/composer.json': 'ef252fdf04384653e6760e28c5f2bcc20afc7717f1aeb7eb75641bec56985a1c', 'php-tools/composer.lock': '2c3885d69d3754540d6b73129d97c9e752ce8efba5d07400a44172f6a97f8e3c'}
 EXCEPTIONS_FILE = "exceptions.json"
 EXCEPTIONS_DIGEST = "9d5f97854170bb9572d92f3f96d26e3e62d05dd3ca0d69eadeff571b2dd0e9ae"
 EXCEPTION_FIELDS = {"id", "repository", "profile", "rule", "path", "rationale", "risk", "compensating_check", "approver", "approved", "expires"}
@@ -24,6 +26,8 @@ EXCEPTABLE_RULES = ("no-restricted-syntax", "no-restricted-properties", "npm-aud
 AUDIT_LEVELS = ("moderate", "high", "critical")
 MAX_EXCEPTION_DAYS = 366
 IGNORE = ["node_modules", ".git", "out", "dist", "build", "coverage", "generated", "obj", "bin", ".astro", ".engineering"]
+# Composer puts the code of others in vendor. Only the PHP profile skips it.
+PHP_IGNORE = ("vendor",)
 ESLINT = """import { resolve } from 'node:path';
 import js from '@eslint/js';
 import { fixupConfigRules } from '@eslint/compat';
@@ -74,6 +78,38 @@ useDefault = true
 description = "Generated and dependency directories"
 paths = ['(?:^|/)(?:node_modules|coverage|out|dist|build|obj|bin)/']
 """
+PHPSTAN = """includes:
+  - php-tools/vendor/phpstan/phpstan-strict-rules/rules.neon
+  - php-tools/vendor/phpstan/phpstan-deprecation-rules/rules.neon
+parameters:
+  level: 8
+  treatPhpDocTypesAsCertain: false
+"""
+PHPCS = """<?xml version="1.0"?>
+<ruleset name="Engineering standards">
+  <description>PSR-12, without a line limit, and the same complexity limits as TypeScript.</description>
+  <rule ref="PSR12">
+    <exclude name="Generic.Files.LineLength"/>
+  </rule>
+  <rule ref="Generic.Metrics.CyclomaticComplexity">
+    <properties>
+      <property name="complexity" value="10"/>
+      <property name="absoluteComplexity" value="10"/>
+    </properties>
+  </rule>
+  <rule ref="Generic.Metrics.NestingLevel">
+    <properties>
+      <property name="nestingLevel" value="4"/>
+      <property name="absoluteNestingLevel" value="4"/>
+    </properties>
+  </rule>
+  <rule ref="Generic.PHP.RequireStrictTypes"/>
+  <rule ref="Squiz.PHP.Eval">
+    <type>error</type>
+  </rule>
+</ruleset>
+"""
+GITLEAKS_PHP = GITLEAKS.replace("node_modules|", "node_modules|vendor|")
 PRETTIER_IGNORE = "\n".join(f"**/{name}/**" for name in IGNORE) + "\npackage-lock.json\n"
 PS = r"""$ErrorActionPreference = 'Stop'
 Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -ErrorAction Stop
@@ -93,7 +129,7 @@ if ($result.TotalCount -eq 0 -or $result.FailedCount -ne 0 -or $result.Result -n
 BLOCK = """<!-- engineering-standards:begin -->
 ## Engineering standards
 
-Use the versioned profile in `.engineering/policy.json`. Run `python .engineering/engineering.py verify` before proposing a change or release. For TypeScript and PCF, format only with `python .engineering/engineering.py format`; running Prettier over the whole repository also rewrites managed files. Do not edit the generated files, weaken analyzers, mute warnings, skip tests, add inline suppressions or fake passing output. Prefer simple supported APIs, minimal dependencies, small cohesive functions and meaningful failure-case tests. Review new dependencies and resource usage. Fix findings; centrally approved exceptions require a separate policy change. A successful check is not a substitute for review or host testing.
+Use the versioned profile in `.engineering/policy.json`. Run `python .engineering/engineering.py verify` before proposing a change or release. For TypeScript, PCF and PHP, format only with `python .engineering/engineering.py format`; running Prettier over the whole repository also rewrites managed files. Do not edit the generated files, weaken analyzers, mute warnings, skip tests, add inline suppressions or fake passing output. Prefer simple supported APIs, minimal dependencies, small cohesive functions and meaningful failure-case tests. Review new dependencies and resource usage. Fix findings; centrally approved exceptions require a separate policy change. A successful check is not a substitute for review or host testing.
 <!-- engineering-standards:end -->
 """
 
@@ -117,9 +153,9 @@ def read_json(path):
     except (OSError, ValueError) as error:
         die(f"Cannot read {path.name}: {error}")
 
-def source_files(root):
+def source_files(root, skip=()):
     for folder, dirs, names in os.walk(root, followlinks=False):
-        dirs[:] = [name for name in dirs if name not in IGNORE and not (Path(folder) / name).is_symlink()]
+        dirs[:] = [name for name in dirs if name not in IGNORE and name not in skip and not (Path(folder) / name).is_symlink()]
         for name in names:
             path = Path(folder) / name
             if not path.is_symlink():
@@ -127,8 +163,13 @@ def source_files(root):
 
 def detect(root):
     npm = (root / "package.json").is_file()
+    php = (root / "composer.json").is_file()
     pcf = any(p.name == "ControlManifest.Input.xml" for p in source_files(root))
     ps = any(p.suffix.lower() in {".ps1", ".psm1", ".psd1"} for p in source_files(root))
+    if php and (pcf or (npm and (root / "tsconfig.json").is_file())):
+        die("Mixed project: onboard one project directory at a time; no silent profile selection.")
+    if php:
+        return "php"
     if (npm or pcf) and ps:
         die("Mixed project: onboard one project directory at a time; no silent profile selection.")
     if pcf and npm:
@@ -137,7 +178,7 @@ def detect(root):
         return "typescript"
     if ps:
         return "powershell"
-    die("No supported existing project found. Scaffold PCF/TypeScript or PowerShell first.")
+    die("No supported existing project found. Scaffold PCF/TypeScript, PowerShell or PHP with Composer first.")
 
 def repository(root):
     """The owner/name identity; CI supplies it, locally it comes from the origin remote."""
@@ -188,9 +229,17 @@ def expected_files(profile, exceptions=()):
     files = {"policy.json": json.dumps(policy(profile), indent=2) + "\n", "gitleaks.toml": GITLEAKS, ".gitleaksignore": "", ".gitignore": "node-tools/node_modules/\n__pycache__/\n"}
     if profile in ("typescript", "pcf"):
         files.update({"node-tools/eslint.config.mjs": eslint_config(profile, exceptions), "prettier.json": PRETTIER, "prettier.ignore": PRETTIER_IGNORE})
+    elif profile == "php":
+        files.update({"gitleaks.toml": GITLEAKS_PHP, ".gitignore": "php-tools/vendor/\n__pycache__/\n", "phpstan.neon": PHPSTAN, "phpcs.xml": PHPCS})
     else:
         files["verify-powershell.ps1"] = PS
     return files
+
+def toolchain(profile):
+    """The pinned tool manifests of a profile, with their reviewed hashes."""
+    if profile in ("typescript", "pcf"):
+        return NODE_DIGESTS
+    return PHP_DIGESTS if profile == "php" else {}
 
 def caller(ref, profile):
     # ref and profile have already been validated; no untrusted expression interpolation.
@@ -234,13 +283,11 @@ def init(root, profile, ref, install, upgrade=False):
     exceptions = load_exceptions(registry, repository(root), profile)
     files = {managed / name: content for name, content in expected_files(profile, exceptions).items()}
     files[managed / EXCEPTIONS_FILE] = registry.read_text(encoding="utf-8")
-    if profile in ("typescript", "pcf"):
-        for name in NODE_FILES:
-            path = Path(__file__).parent / name
-            text = path.read_text(encoding="utf-8")
-            if hashlib.sha256(text.encode()).hexdigest() != NODE_DIGESTS[name]:
-                die(f"Toolchain hash mismatch: {name}")
-            files[managed / name] = text
+    for name, digest in toolchain(profile).items():
+        text = (Path(__file__).parent / name).read_text(encoding="utf-8")
+        if hashlib.sha256(text.encode()).hexdigest() != digest:
+            die(f"Toolchain hash mismatch: {name}")
+        files[managed / name] = text
     files[managed / "engineering.py"] = Path(__file__).read_text(encoding="utf-8")
     files[root / ".github/workflows/engineering.yml"] = caller(ref, profile)
     agent = root / "AGENTS.md"
@@ -265,10 +312,15 @@ def init(root, profile, ref, install, upgrade=False):
         path.write_text(content, encoding="utf-8")
     if install and profile in ("typescript", "pcf"):
         run(["npm", "ci", "--ignore-scripts"], managed / "node-tools")
+    elif install and profile == "php":
+        install_php_tools(managed)
     print(f"Initialized {profile}, policy {VERSION}. Check .engineering/policy.json and AGENTS.md.")
     if profile in ("typescript", "pcf"):
         print("Lint tools are isolated in .engineering/node-tools; project dependencies are unchanged.")
         print("Provide meaningful npm test:ci and build scripts, TypeScript, and a lockfile.")
+    elif profile == "php":
+        print("Lint tools are isolated in .engineering/php-tools; project dependencies are unchanged.")
+        print("Provide composer.lock and a meaningful Composer script test:ci.")
     else:
         print("Install PSScriptAnalyzer 1.25.0, Pester 5.9.2; provide a project-specific dependency audit.")
     print("Run python .engineering/engineering.py verify")
@@ -282,10 +334,51 @@ def prettier(root, mode):
     for offset in range(0, len(paths), 100):
         run(["node", ".engineering/node-tools/node_modules/prettier/bin/prettier.cjs", "--config", ".engineering/prettier.json", "--ignore-path", ".engineering/prettier.ignore", mode, *paths[offset:offset+100]], root)
 
+def install_php_tools(managed):
+    run(["composer", "install", "--no-interaction", "--no-progress", "--no-plugins", "--no-scripts"], managed / "php-tools")
+
+def php_sources(root):
+    paths = sorted(p.relative_to(root).as_posix() for p in source_files(root, PHP_IGNORE) if p.suffix.lower() == ".php")
+    if not paths:
+        die("No PHP source files")
+    return paths
+
+def php_style(root, tool, *options):
+    """Runs phpcs (check) or phpcbf (fix) on project files only, and ignores comments that mute a rule."""
+    paths = php_sources(root)
+    for offset in range(0, len(paths), 100):
+        run(["php", f".engineering/php-tools/vendor/squizlabs/php_codesniffer/bin/{tool}", "--standard=.engineering/phpcs.xml", "--ignore-annotations", "-n", *options, *paths[offset:offset+100]], root)
+
 def format_project(root):
-    if read_json(root / ".engineering/policy.json").get("profile") not in ("typescript", "pcf"):
-        die("The format command supports TypeScript and PCF projects")
-    prettier(root, "--write")
+    profile = read_json(root / ".engineering/policy.json").get("profile")
+    if profile == "php":
+        install_php_tools(root / ".engineering")
+        php_style(root, "phpcbf", "--runtime-set", "ignore_non_auto_fixable_on_exit", "1")
+    elif profile in ("typescript", "pcf"):
+        prettier(root, "--write")
+    else:
+        die("The format command supports TypeScript, PCF and PHP projects")
+
+def verify_php(root):
+    manifest = read_json(root / "composer.json")
+    if not manifest.get("scripts", {}).get("test:ci"):
+        die("Missing required Composer script: test:ci")
+    if not (root / "composer.lock").is_file():
+        die("Missing Composer lockfile")
+    # Composer can hide advisories from its own audit. That would be a quiet shortcut.
+    if {"audit", "policy"} & set(manifest.get("config", {})):
+        die("Composer audit settings are not allowed in composer.json")
+    other = sorted({p.suffix.lower() for p in source_files(root, PHP_IGNORE)} & {".js", ".mjs", ".ts", ".ps1", ".psm1", ".twig"})
+    if other:
+        print(f"Not linted by the PHP profile: {', '.join(other)}. Cover these files in test:ci.")
+    install_php_tools(root / ".engineering")
+    run(["composer", "audit", "--locked", "--abandoned=report", "--no-interaction"], root / ".engineering/php-tools")
+    run(["composer", "validate", "--strict", "--no-check-publish", "--no-interaction"], root)
+    run(["composer", "install", "--no-interaction", "--no-progress"], root)
+    php_style(root, "phpcs")
+    run(["php", ".engineering/php-tools/vendor/phpstan/phpstan/phpstan.phar", "analyse", "--configuration=.engineering/phpstan.neon", "--autoload-file=vendor/autoload.php", "--memory-limit=1G", "--no-progress", *php_sources(root)], root)
+    run(["composer", "audit", "--locked", "--abandoned=report", "--no-interaction"], root)
+    run(["composer", "run-script", "--timeout=0", "--no-interaction", "test:ci"], root)
 
 def audit_packages(root, approved=()):
     """Fails on every known vulnerability from moderate up, except an advisory with an approved exception."""
@@ -319,15 +412,13 @@ def verify(root, required_profile=None):
     for name, expected in expected_files(profile, exceptions).items():
         if (managed / name).read_text(encoding="utf-8") != expected:
             die(f"Managed policy file changed: {name}")
-    if profile in ("typescript", "pcf"):
-        for name in NODE_FILES:
-            text = (managed / name).read_text(encoding="utf-8")
-            if hashlib.sha256(text.encode()).hexdigest() != NODE_DIGESTS[name]:
-                die(f"Managed toolchain changed: {name}")
-    for path in source_files(root):
-        if path.suffix.lower() not in {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".ps1", ".psm1", ".psd1"}:
+    for name, digest in toolchain(profile).items():
+        if hashlib.sha256((managed / name).read_text(encoding="utf-8").encode()).hexdigest() != digest:
+            die(f"Managed toolchain changed: {name}")
+    for path in source_files(root, PHP_IGNORE if profile == "php" else ()):
+        if path.suffix.lower() not in {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".ps1", ".psm1", ".psd1"} | ({".php"} if profile == "php" else set()):
             continue
-        if re.search(r"eslint-disable|prettier-ignore|@ts-(?:ignore|nocheck)|SuppressMessage\s*\(", path.read_text(encoding="utf-8", errors="replace"), re.I):
+        if re.search(r"eslint-disable|prettier-ignore|@ts-(?:ignore|nocheck)|SuppressMessage\s*\(|@phpstan-ignore|phpcs:\s*(?:ignore|disable)|@codingStandardsIgnore", path.read_text(encoding="utf-8", errors="replace"), re.I):
             die(f"Unapproved suppression in {path.relative_to(root)}")
     if profile in ("typescript", "pcf"):
         manifest = read_json(root / "package.json")
@@ -354,6 +445,8 @@ def verify(root, required_profile=None):
                 print(f"{bundle.relative_to(root)}: {size} bytes")
                 if size > policy(profile)["pcf_bundle_max_bytes"]:
                     die("PCF bundle exceeds the 1 MiB budget")
+    elif profile == "php":
+        verify_php(root)
     else:
         run(["pwsh", "-NoProfile", "-File", ".engineering/verify-powershell.ps1"], root)
         audit = root / "engineering-dependency-audit.ps1"
@@ -385,7 +478,7 @@ def main():
         ref = args.ref
         if not ref:
             standards = Path(__file__).parent
-            paths = ["engineering.py", EXCEPTIONS_FILE, *NODE_FILES, ".github/workflows/quality.yml"]
+            paths = ["engineering.py", EXCEPTIONS_FILE, *NODE_FILES, *PHP_FILES, ".github/workflows/quality.yml"]
             status = subprocess.check_output(["git", "-C", str(standards), "status", "--porcelain", "--", *paths], text=True)
             if status.strip():
                 die("Standards checkout has uncommitted policy files; use a reviewed clean commit.")
