@@ -60,6 +60,14 @@ No credentials, customer names, tenant details or exports from a real environmen
 
 Microsoft's [best practices for code components](https://learn.microsoft.com/en-us/power-apps/developer/component-framework/code-components-best-practices) are the starting point.
 
+## PHP
+
+- Start every file with `declare(strict_types=1)`.
+- Give every parameter, property and return value a type. Describe what is in an array.
+- Check input from outside once, at the edge, and turn it into a type that the rest of the code can trust.
+- Keep the framework at the edge too. A small class without the framework is easy to test.
+- Escape output where you print it.
+
 ## PowerShell
 
 - Everything that changes something supports `-WhatIf` and asks for confirmation.

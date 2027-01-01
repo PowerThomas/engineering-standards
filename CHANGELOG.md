@@ -2,6 +2,14 @@
 
 The version is the one in `engineering.py`. Projects stay on their version until you [upgrade](docs/setup.md#upgrade-a-project) them.
 
+## 1.5.0 - 2027-01-01
+
+- Added a profile for PHP with Composer: PHPStan with the strict and deprecation rules, PHP_CodeSniffer with PSR-12, `composer audit` and your own tests.
+- The limits for complexity and depth are the same as for TypeScript.
+- Comments that mute PHPStan or PHP_CodeSniffer stop the check, and so do audit settings in `composer.json`.
+- The `format` command also works for PHP.
+- No rule changed for the other profiles, so those projects do not need to upgrade.
+
 ## 1.4.0 - 2026-12-31
 
 - Deprecated code stops the check. TypeScript now uses the strictest rules of typescript-eslint, which also find forgotten promises, unsafe values and conditions that never change.

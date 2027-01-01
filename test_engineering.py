@@ -195,5 +195,64 @@ class OnboardingTests(unittest.TestCase):
                 e.verify(self.root)
             self.assertEqual(mock_run.call_args_list[0].args[0][0], "pwsh")
 
+    def make_php(self):
+        for name in ("package.json", "tsconfig.json", "main.ts"):
+            (self.root / name).unlink()
+        (self.root / "composer.json").write_text(json.dumps({"scripts": {"test:ci": "@php test.php"}}))
+        (self.root / "composer.lock").write_text("{}")
+        (self.root / "main.php").write_text("<?php\n")
+        (self.root / "Start.ps1").write_text("Write-Output 'start'\n")
+        e.subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        (self.root / ".gitignore").write_text("/system/\n")
+        (self.root / "system").mkdir()
+        (self.root / "system/cms.php").write_text("<?php // @phpstan-ignore-line\n")
+        (self.root / "vendor").mkdir()
+        (self.root / "vendor/library.php").write_text("<?php // @phpstan-ignore-line\n")
+        e.init(self.root, "php", REF, False)
+
+    def test_php_gate_checks_own_files_only(self):
+        self.make_php()
+        with patch.object(e, "run") as mock_run:
+            e.verify(self.root)
+        commands = [call.args[0] for call in mock_run.call_args_list]
+        self.assertEqual(commands[0][0:2], ["composer", "install"])
+        for tool in ("phpcs", "phpstan.phar"):
+            command = next(c for c in commands if any(a.endswith(tool) for a in c))
+            self.assertEqual([a for a in command[2:] if a.endswith(".php") and not a.startswith("--")], ["main.php"])
+        self.assertEqual(len([c for c in commands if c[0:2] == ["composer", "audit"]]), 2)
+        self.assertIn("test:ci", next(c for c in commands if c[0:2] == ["composer", "run-script"]))
+
+    def test_php_shortcuts_are_blocked(self):
+        self.make_php()
+        cases = {
+            "test:ci": ("composer.json", "{}"),
+            "audit settings": ("composer.json", json.dumps({"scripts": {"test:ci": "x"}, "config": {"audit": {"ignore": ["CVE-1"]}}})),
+            "Unapproved suppression": ("main.php", "<?php // phpcs:ignore\n"),
+            "Managed policy file changed": (".engineering/phpstan.neon", "parameters:\n  level: 0\n"),
+            "Managed toolchain changed": (".engineering/php-tools/composer.lock", "{}"),
+        }
+        for message, (name, content) in cases.items():
+            path = self.root / name
+            original = path.read_text()
+            path.write_text(content)
+            with self.subTest(message), patch.object(e, "run"), self.assertRaisesRegex(SystemExit, message):
+                e.verify(self.root)
+            path.write_text(original)
+
+    def test_php_without_lockfile_or_sources_blocks(self):
+        self.make_php()
+        (self.root / "composer.lock").unlink()
+        with patch.object(e, "run"), self.assertRaisesRegex(SystemExit, "lockfile"):
+            e.verify(self.root)
+        (self.root / "composer.lock").write_text("{}")
+        (self.root / "main.php").unlink()
+        with patch.object(e, "run"), self.assertRaisesRegex(SystemExit, "No PHP source files"):
+            e.verify(self.root)
+
+    def test_php_and_typescript_in_one_project_blocks(self):
+        (self.root / "composer.json").write_text("{}")
+        with self.assertRaisesRegex(SystemExit, "Mixed project"):
+            e.detect(self.root)
+
 if __name__ == "__main__":
     unittest.main()

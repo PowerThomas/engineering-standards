@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [typescript, powershell]
+        profile: [typescript, powershell, php]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -40,6 +40,12 @@ jobs:
         with:
           node-version: '24.24.0'
           package-manager-cache: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        if: matrix.profile == 'php'
+        with:
+          php-version: '8.4'
+          tools: composer:2.11.4
+          coverage: none
       - name: Install pinned PowerShell analyzers
         if: matrix.profile == 'powershell'
         shell: pwsh
@@ -71,6 +77,8 @@ jobs:
           (cd "$fixture" && python3 .engineering/engineering.py verify)
           if [ "$PROFILE" = typescript ]; then
             printf "\nconsole.log(escape('deprecated'));\n" >> "$fixture/test.ts"
+          elif [ "$PROFILE" = php ]; then
+            sed -i "s/return 'Hello ' \. \$name;/return 'Hello ' . utf8_encode(\$name);/" "$fixture/src/Greeting.php"
           else
             printf '\nWrite-Host "unexpected"\n' >> "$fixture/Fixture.psm1"
           fi
@@ -80,4 +88,6 @@ jobs:
           fi
           if [ "$PROFILE" = typescript ]; then
             grep -q '@typescript-eslint/no-deprecated' invalid.log
+          elif [ "$PROFILE" = php ]; then
+            grep -q 'function.deprecated' invalid.log
           fi

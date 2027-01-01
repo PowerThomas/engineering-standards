@@ -1,0 +1,16 @@
+{
+    "name": "powerthomas/engineering-php-tools",
+    "description": "Pinned PHP analysis tools for the engineering standards",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "phpstan/phpstan": "2.4.1",
+        "phpstan/phpstan-deprecation-rules": "2.0.7",
+        "phpstan/phpstan-strict-rules": "2.1.3",
+        "squizlabs/php_codesniffer": "4.0.5"
+    },
+    "config": {
+        "allow-plugins": false,
+        "sort-packages": true
+    }
+}
