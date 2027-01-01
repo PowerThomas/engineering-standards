@@ -50,7 +50,7 @@ python .engineering/engineering.py format
 
 **PowerShell:** Pester tests, and a script `engineering-dependency-audit.ps1` in the root that fails when a dependency is not acceptable. If your project has no dependencies, let it fail as soon as one is added. There is a small [example](../fixtures/powershell/engineering-dependency-audit.ps1) in this repository.
 
-**PHP:** a `composer.json` and `composer.lock` in the root, the PHP versions you support under `require`, and the Composer script `test:ci`. Every PHP file outside `vendor` is checked. PHPStan only knows classes that Composer can load, so add the framework that runs your code under `require-dev`.
+**PHP:** a `composer.json` and `composer.lock` in the root, the PHP versions you support under `require`, and the Composer script `test:ci`. Every PHP file in Git is checked, and every new one that Git does not ignore. A framework or CMS in the same folder is not your code, so keep it in `.gitignore`. PHPStan only knows classes that Composer can load, so add the framework that runs your code under `require-dev`.
 
 ## Make it mandatory
 

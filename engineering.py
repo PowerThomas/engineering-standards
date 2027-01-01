@@ -26,8 +26,6 @@ EXCEPTABLE_RULES = ("no-restricted-syntax", "no-restricted-properties", "npm-aud
 AUDIT_LEVELS = ("moderate", "high", "critical")
 MAX_EXCEPTION_DAYS = 366
 IGNORE = ["node_modules", ".git", "out", "dist", "build", "coverage", "generated", "obj", "bin", ".astro", ".engineering"]
-# Composer puts the code of others in vendor. Only the PHP profile skips it.
-PHP_IGNORE = ("vendor",)
 ESLINT = """import { resolve } from 'node:path';
 import js from '@eslint/js';
 import { fixupConfigRules } from '@eslint/compat';
@@ -153,9 +151,9 @@ def read_json(path):
     except (OSError, ValueError) as error:
         die(f"Cannot read {path.name}: {error}")
 
-def source_files(root, skip=()):
+def source_files(root):
     for folder, dirs, names in os.walk(root, followlinks=False):
-        dirs[:] = [name for name in dirs if name not in IGNORE and name not in skip and not (Path(folder) / name).is_symlink()]
+        dirs[:] = [name for name in dirs if name not in IGNORE and not (Path(folder) / name).is_symlink()]
         for name in names:
             path = Path(folder) / name
             if not path.is_symlink():
@@ -337,8 +335,16 @@ def prettier(root, mode):
 def install_php_tools(managed):
     run(["composer", "install", "--no-interaction", "--no-progress", "--no-plugins", "--no-scripts"], managed / "php-tools")
 
+def own_files(root):
+    """Files that belong to the project. A framework or CMS in the same folder is not ours, so Git must ignore it."""
+    listed = subprocess.check_output(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], text=True, encoding="utf-8")
+    for name in sorted(set(filter(None, listed.split("\0")))):
+        path = root / name
+        if not {"vendor", *IGNORE} & set(Path(name).parts[:-1]) and path.is_file() and not path.is_symlink():
+            yield path
+
 def php_sources(root):
-    paths = sorted(p.relative_to(root).as_posix() for p in source_files(root, PHP_IGNORE) if p.suffix.lower() == ".php")
+    paths = [p.relative_to(root).as_posix() for p in own_files(root) if p.suffix.lower() == ".php"]
     if not paths:
         die("No PHP source files")
     return paths
@@ -368,7 +374,7 @@ def verify_php(root):
     # Composer can hide advisories from its own audit. That would be a quiet shortcut.
     if {"audit", "policy"} & set(manifest.get("config", {})):
         die("Composer audit settings are not allowed in composer.json")
-    other = sorted({p.suffix.lower() for p in source_files(root, PHP_IGNORE)} & {".js", ".mjs", ".ts", ".ps1", ".psm1", ".twig"})
+    other = sorted({p.suffix.lower() for p in own_files(root)} & {".js", ".mjs", ".ts", ".ps1", ".psm1", ".twig"})
     if other:
         print(f"Not linted by the PHP profile: {', '.join(other)}. Cover these files in test:ci.")
     install_php_tools(root / ".engineering")
@@ -415,7 +421,7 @@ def verify(root, required_profile=None):
     for name, digest in toolchain(profile).items():
         if hashlib.sha256((managed / name).read_text(encoding="utf-8").encode()).hexdigest() != digest:
             die(f"Managed toolchain changed: {name}")
-    for path in source_files(root, PHP_IGNORE if profile == "php" else ()):
+    for path in (own_files(root) if profile == "php" else source_files(root)):
         if path.suffix.lower() not in {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".ps1", ".psm1", ".psd1"} | ({".php"} if profile == "php" else set()):
             continue
         if re.search(r"eslint-disable|prettier-ignore|@ts-(?:ignore|nocheck)|SuppressMessage\s*\(|@phpstan-ignore|phpcs:\s*(?:ignore|disable)|@codingStandardsIgnore", path.read_text(encoding="utf-8", errors="replace"), re.I):
