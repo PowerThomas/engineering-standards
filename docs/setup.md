@@ -1,6 +1,6 @@
 # Setup
 
-This adds the checks to an existing project with TypeScript and npm, PCF and npm, PowerShell, or PHP and Composer. It does not create the project itself. For a new control, run `pac pcf init` first. A repository that mixes npm and PowerShell is not supported. A PHP project can contain scripts in another language, but the PHP profile does not lint those.
+This adds the checks to an existing project with TypeScript and npm, PCF and npm, PowerShell, PHP and Composer, or .NET. It does not create the project itself. For a new control, run `pac pcf init` first. A repository that mixes npm and PowerShell is not supported. C# next to npm is: a control and its plug-in get both checks. A PHP project can contain scripts in another language, but the PHP profile does not lint those.
 
 The setup points to my repository and my rules. If you want to use this for your own projects, start with [your own version](adapting.md).
 
@@ -11,6 +11,7 @@ The setup points to my repository and my rules. If you want to use this for your
 - For TypeScript and PCF: Node.js 24 with npm
 - For PowerShell: PowerShell 7, PSScriptAnalyzer 1.25.0 and Pester 5.9.2
 - For PHP: PHP 8.4 with Composer 2
+- For .NET: the .NET 10 SDK, also when your code runs on .NET Framework
 
 The versions matter: CI uses the same ones.
 
@@ -30,7 +31,7 @@ It recognizes the kind of project and adds:
 
 It stops instead of overwriting files that it did not create. The lint tools stay in `.engineering/`, so they don't end up in your own dependencies.
 
-Useful options are `--profile typescript|pcf|powershell|php` to choose yourself, and `--project PATH` for another folder.
+Useful options are `--profile typescript|pcf|powershell|php|dotnet` to choose yourself, and `--project PATH` for another folder.
 
 ## Run the checks
 
@@ -38,7 +39,7 @@ Useful options are `--profile typescript|pcf|powershell|php` to choose yourself,
 python .engineering/engineering.py verify
 ```
 
-For TypeScript, PCF and PHP, format with this command and not with Prettier itself. Prettier would also rewrite the managed files, and then the check fails:
+For TypeScript, PCF, PHP and .NET, format with this command and not with Prettier itself. Prettier would also rewrite the managed files, and then the check fails:
 
 ```sh
 python .engineering/engineering.py format
@@ -52,6 +53,8 @@ python .engineering/engineering.py format
 
 **PHP:** a `composer.json` and `composer.lock` in the root, the PHP versions you support under `require`, and the Composer script `test:ci`. Every PHP file in Git is checked, and every new one that Git does not ignore. A framework or CMS in the same folder is not your code, so keep it in `.gitignore`. PHPStan only knows classes that Composer can load, so add the framework that runs your code under `require-dev`.
 
+**.NET:** one solution file that holds every project, tests that `dotnet test` can run, and a `packages.lock.json` for every project. For that last one, add `<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>` to your project and run `dotnet restore`. Add a [`global.json`](../fixtures/dotnet/global.json) in the root, so that a newer SDK on your computer or in CI does not take over. Projects target `net10.0`. `net48` is allowed for a host that needs .NET Framework, and `netstandard2.0` for a library that both use. The check gives the rules to the build itself, so you don't add analyzers to your project. Your `.editorconfig` can set the layout, but not the severity of a rule.
+
 ## Make it mandatory
 
 A check that you can skip is only advice. In GitHub, go to **Settings** > **Rules** > **Rulesets** and add a ruleset for the default branch:
@@ -63,12 +66,31 @@ A check that you can skip is only advice. In GitHub, go to **Settings** > **Rule
 
 ## Dependabot
 
-Copy [`.github/dependabot.yml`](https://github.com/PowerThomas/model-driven-toolkit/blob/main/.github/dependabot.yml) from the Model-Driven Toolkit, and remove the npm part if you don't use it. It asks for updates once a month and leaves out two things on purpose:
+Copy [`.github/dependabot.yml`](https://github.com/PowerThomas/model-driven-toolkit/blob/main/.github/dependabot.yml) from the Model-Driven Toolkit, and remove the npm part if you don't use it. For .NET, use the [block below](#dependabot-for-net). It asks for updates once a month and leaves out two things on purpose:
 
 - **New major versions.** You choose those yourself.
 - **These standards.** Dependabot can change the commit in your workflow, but not the managed files in your project. The check then fails. Use the [upgrade](#upgrade-a-project) command instead.
 
 Also turn these on in the repository settings: Dependabot alerts, Dependabot security updates, grouped security updates, and for a public repository Secret Protection with push protection. A security update for `.engineering/node-tools` or `.engineering/php-tools` belongs in this repository, because the files in your project are a protected copy.
+
+### Dependabot for .NET
+
+```yaml
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      nuget:
+        patterns: ['*']
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+```
+
+It waits a week before it proposes a new version. If a pull request does not update `packages.lock.json`, the check fails: run `dotnet restore --force-evaluate` in that branch.
 
 ## Release
 
@@ -99,7 +121,7 @@ It replaces the managed files and points every workflow to the new commit. Use a
 An exception is approved in [`exceptions.json`](../exceptions.json), through a pull request in this repository. Each one is for one repository, one rule, and one file or advisory, and lasts at most a year.
 
 - Only the rules in `EXCEPTABLE_RULES` can have one. At the moment those are `no-restricted-syntax`, which guards the global Client API in PCF projects, `no-restricted-properties`, which guards the window around a control, and `npm-audit`, for a vulnerability without a fix. For that last one, `path` is the advisory, such as `GHSA-xxxx-xxxx-xxxx`.
-- The PHP profile has no exceptions yet.
+- The PHP and .NET profiles have no exceptions yet.
 - An expired exception fails the check, also in the weekly run.
 - Renaming a repository ends its exceptions. Change the name here first, then rename and upgrade the project.
 - After a change to `exceptions.json`, update `EXCEPTIONS_DIGEST` in `engineering.py` and the hash of `engineering.py` in `quality.yml`. The tests check both.
@@ -117,6 +139,13 @@ An exception is approved in [`exceptions.json`](../exceptions.json), through a p
 - **Check which version the app loads.** The lint tools read the newest types of Fluent, but the app can load an older version. Look there before you replace deprecated code with the advised new way.
 - **An unnecessary check can be needed.** TypeScript does not know that the first item of a list can be missing. Correct the type, and keep the check.
 - **A vulnerability in a build tool.** When the maker of the tool has no update, try a safe version of only that package with `overrides` in `package.json`. Run the build and the tests, and remove it after the next update of the tool.
+
+### .NET
+
+- **A plug-in for Dataverse runs on .NET Framework.** Put the logic in a library for both `net48` and `net10.0`, and keep the plug-in itself thin. The tests then run on .NET 10, also on Linux.
+- **Set `LangVersion` for .NET Framework.** The default there is C# 7.3, which has no null checks.
+- **A vulnerability behind your package.** Add the vulnerable package to your project yourself, with the newest safe version in the same major version. Remove it when the package that brought it is updated.
+- **Generated code belongs in a folder `generated`.** A file with an `<auto-generated>` comment anywhere else stops the check, because the analyzers skip it.
 
 ### Astro
 

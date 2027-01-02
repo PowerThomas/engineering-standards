@@ -9,11 +9,13 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 REPO = "PowerThomas/engineering-standards"
-PROFILES = ("typescript", "pcf", "powershell", "php")
+PROFILES = ("typescript", "pcf", "powershell", "php", "dotnet")
 NODE_FILES = ("node-tools/package.json", "node-tools/package-lock.json")
 NODE_DIGESTS = {'node-tools/package.json': '527b9fcd7a0d3e77fa2919471c8b9441880fa0063bb3ba971e9ca0227fef101c', 'node-tools/package-lock.json': 'e60649fd1c2342dd61d7ccda5f543a335465028b313d63575ee937c6f08a54b5'}
 PHP_FILES = ("php-tools/composer.json", "php-tools/composer.lock")
@@ -107,6 +109,40 @@ PHPCS = """<?xml version="1.0"?>
   </rule>
 </ruleset>
 """
+DOTNET_SDK = "10.0"
+# The LTS version, .NET Framework for a host that needs it, and a library that both can use.
+DOTNET_TARGETS_ALLOWED = ("net10.0", "net48", "netstandard2.0")
+# Given on the command line, so a project file cannot override them. %3B is a semicolon.
+# 1701 and 1702 are the defaults of the SDK, for assemblies that .NET redirects itself.
+DOTNET_PROPERTIES = (
+    "TreatWarningsAsErrors=true", "MSBuildTreatWarningsAsErrors=true", "WarningsNotAsErrors=", "MSBuildWarningsNotAsErrors=", "NoWarn=1701%3B1702", "MSBuildWarningsAsMessages=",
+    "Nullable=enable", "EnableNETAnalyzers=true", "RunAnalyzers=true", "RunAnalyzersDuringBuild=true", "EnforceCodeStyleInBuild=true",
+    "AnalysisLevel=10.0", "AnalysisMode=Recommended", "AnalysisModeSecurity=All",
+    "NuGetAudit=true", "NuGetAuditMode=all", "NuGetAuditLevel=moderate",
+)
+DOTNET_TARGETS = """<Project>
+  <ItemGroup>
+    <EditorConfigFiles Include="$(MSBuildThisFileDirectory)dotnet.globalconfig" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)CodeMetricsConfig.txt" />
+  </ItemGroup>
+</Project>
+"""
+DOTNET_RULES = """is_global = true
+global_level = 1000
+
+# The same complexity limit as for TypeScript; the number is in CodeMetricsConfig.txt.
+dotnet_diagnostic.CA1502.severity = error
+# Code that nothing uses.
+dotnet_diagnostic.IDE0051.severity = error
+dotnet_diagnostic.IDE0052.severity = error
+dotnet_diagnostic.IDE0059.severity = error
+dotnet_diagnostic.IDE0060.severity = error
+"""
+DOTNET_METRICS = "CA1502: 10\n"
+# What C# and its project files can use to mute a rule, or to skip it for a whole file.
+CSHARP_SUPPRESSION = r"#\s*pragma\s+warning\s+disable|#\s*nullable\s+disable|SuppressMessage(?:Attribute)?\s*\(|<auto-?generated|GeneratedCode(?:Attribute)?\s*\("
+PROJECT_SUPPRESSION = r"NoWarn|WarningsNotAsErrors|WarningsAsMessages|NuGetAuditSuppress|CodeAnalysisRuleSet|CustomAfterMicrosoftCommonTargets|TreatAsLocalProperty|<Analyzer\s+Remove|(?:GlobalAnalyzerConfigFiles|EditorConfigFiles|AdditionalFiles)\s+Remove"
+CONFIG_SUPPRESSION = r"^\s*(?:dotnet_diagnostic|dotnet_analyzer_diagnostic)\.|^\s*generated_code\s*=|^[^#\n]*=\s*\w+\s*:\s*(?:none|silent|suggestion|refactoring)"
 GITLEAKS_PHP = GITLEAKS.replace("node_modules|", "node_modules|vendor|")
 PRETTIER_IGNORE = "\n".join(f"**/{name}/**" for name in IGNORE) + "\npackage-lock.json\n"
 PS = r"""$ErrorActionPreference = 'Stop'
@@ -127,7 +163,7 @@ if ($result.TotalCount -eq 0 -or $result.FailedCount -ne 0 -or $result.Result -n
 BLOCK = """<!-- engineering-standards:begin -->
 ## Engineering standards
 
-Use the versioned profile in `.engineering/policy.json`. Run `python .engineering/engineering.py verify` before proposing a change or release. For TypeScript, PCF and PHP, format only with `python .engineering/engineering.py format`; running Prettier over the whole repository also rewrites managed files. Do not edit the generated files, weaken analyzers, mute warnings, skip tests, add inline suppressions or fake passing output. Prefer simple supported APIs, minimal dependencies, small cohesive functions and meaningful failure-case tests. Review new dependencies and resource usage. Fix findings; centrally approved exceptions require a separate policy change. A successful check is not a substitute for review or host testing.
+Use the versioned profile in `.engineering/policy.json`. Run `python .engineering/engineering.py verify` before proposing a change or release. For TypeScript, PCF, PHP and .NET, format only with `python .engineering/engineering.py format`; running Prettier over the whole repository also rewrites managed files. Do not edit the generated files, weaken analyzers, mute warnings, skip tests, add inline suppressions or fake passing output. Prefer simple supported APIs, minimal dependencies, small cohesive functions and meaningful failure-case tests. Review new dependencies and resource usage. Fix findings; centrally approved exceptions require a separate policy change. A successful check is not a substitute for review or host testing.
 <!-- engineering-standards:end -->
 """
 
@@ -159,11 +195,17 @@ def source_files(root):
             if not path.is_symlink():
                 yield path
 
+def csharp_projects(root):
+    return sorted(p for p in source_files(root) if p.suffix.lower() == ".csproj")
+
 def detect(root):
     npm = (root / "package.json").is_file()
     php = (root / "composer.json").is_file()
     pcf = any(p.name == "ControlManifest.Input.xml" for p in source_files(root))
     ps = any(p.suffix.lower() in {".ps1", ".psm1", ".psd1"} for p in source_files(root))
+    dotnet = bool(csharp_projects(root))
+    if dotnet and (php or ps):
+        die("Mixed project: onboard one project directory at a time; no silent profile selection.")
     if php and (pcf or (npm and (root / "tsconfig.json").is_file())):
         die("Mixed project: onboard one project directory at a time; no silent profile selection.")
     if php:
@@ -176,7 +218,9 @@ def detect(root):
         return "typescript"
     if ps:
         return "powershell"
-    die("No supported existing project found. Scaffold PCF/TypeScript, PowerShell or PHP with Composer first.")
+    if dotnet:
+        return "dotnet"
+    die("No supported existing project found. Scaffold PCF/TypeScript, PowerShell, PHP with Composer or .NET first.")
 
 def repository(root):
     """The owner/name identity; CI supplies it, locally it comes from the origin remote."""
@@ -227,9 +271,12 @@ def expected_files(profile, exceptions=()):
     files = {"policy.json": json.dumps(policy(profile), indent=2) + "\n", "gitleaks.toml": GITLEAKS, ".gitleaksignore": "", ".gitignore": "node-tools/node_modules/\n__pycache__/\n"}
     if profile in ("typescript", "pcf"):
         files.update({"node-tools/eslint.config.mjs": eslint_config(profile, exceptions), "prettier.json": PRETTIER, "prettier.ignore": PRETTIER_IGNORE})
-    elif profile == "php":
+    if profile in ("typescript", "pcf", "dotnet"):
+        # A control and its plug-in can live in one repository, so npm projects get the C# rules too.
+        files.update({"dotnet.targets": DOTNET_TARGETS, "dotnet.globalconfig": DOTNET_RULES, "CodeMetricsConfig.txt": DOTNET_METRICS})
+    if profile == "php":
         files.update({"gitleaks.toml": GITLEAKS_PHP, ".gitignore": "php-tools/vendor/\n__pycache__/\n", "phpstan.neon": PHPSTAN, "phpcs.xml": PHPCS})
-    else:
+    if profile == "powershell":
         files["verify-powershell.ps1"] = PS
     return files
 
@@ -319,6 +366,8 @@ def init(root, profile, ref, install, upgrade=False):
     elif profile == "php":
         print("Lint tools are isolated in .engineering/php-tools; project dependencies are unchanged.")
         print("Provide composer.lock and a meaningful Composer script test:ci.")
+    elif profile == "dotnet":
+        print("Provide one solution with every project, packages.lock.json files and tests.")
     else:
         print("Install PSScriptAnalyzer 1.25.0, Pester 5.9.2; provide a project-specific dependency audit.")
     print("Run python .engineering/engineering.py verify")
@@ -326,7 +375,7 @@ def init(root, profile, ref, install, upgrade=False):
 def prettier(root, mode):
     """Checks or formats project files only; managed and generated files are never touched."""
     suffixes = {".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".css", ".html", ".json"}
-    paths = sorted("./" + p.relative_to(root).as_posix() for p in source_files(root) if p.suffix.lower() in suffixes and p.name != "package-lock.json")
+    paths = sorted("./" + p.relative_to(root).as_posix() for p in source_files(root) if p.suffix.lower() in suffixes and p.name not in {"package-lock.json", "packages.lock.json"})
     if not paths:
         die("No files to format-check")
     for offset in range(0, len(paths), 100):
@@ -362,8 +411,70 @@ def format_project(root):
         php_style(root, "phpcbf", "--runtime-set", "ignore_non_auto_fixable_on_exit", "1")
     elif profile in ("typescript", "pcf"):
         prettier(root, "--write")
-    else:
-        die("The format command supports TypeScript, PCF and PHP projects")
+    elif profile != "dotnet":
+        die("The format command supports TypeScript, PCF, PHP and .NET projects")
+    if csharp_projects(root):
+        run(["dotnet", "format", "whitespace", solution(root)], root)
+
+def solution(root):
+    """The one solution that holds every C# project, so no project can be skipped by accident."""
+    found = [p for p in source_files(root) if p.suffix.lower() in {".sln", ".slnx"}]
+    if len(found) != 1:
+        die(f"Exactly one solution file required for C#; found {len(found)}")
+    text = found[0].read_text(encoding="utf-8-sig").replace("\\", "/")
+    for project in csharp_projects(root):
+        if f'"{Path(os.path.relpath(project, found[0].parent)).as_posix()}"' not in text:
+            die(f"Not in the solution: {project.relative_to(root)}")
+    return found[0].relative_to(root).as_posix()
+
+def check_target_frameworks(root):
+    """.NET 10 is the default. .NET Framework is for a host that supports nothing else, such as a Dataverse plug-in."""
+    for path in source_files(root):
+        if path.suffix.lower() not in {".csproj", ".props", ".targets"}:
+            continue
+        for value in re.findall(r"<TargetFrameworks?\b[^>]*>([^<]*)<", path.read_text(encoding="utf-8-sig")):
+            for name in filter(None, (part.strip() for part in value.split(";"))):
+                if name.split("-")[0] not in DOTNET_TARGETS_ALLOWED:
+                    die(f"Target framework {name} in {path.relative_to(root)} is not allowed. Use net10.0, or net48 when the host needs .NET Framework.")
+
+def check_csharp_shortcuts(root):
+    """Blocks what can mute a rule in C#, in a project file or in an analyzer configuration."""
+    patterns = {".cs": CSHARP_SUPPRESSION, ".editorconfig": CONFIG_SUPPRESSION, ".globalconfig": CONFIG_SUPPRESSION}
+    patterns.update(dict.fromkeys((".csproj", ".props", ".targets", ".rsp"), PROJECT_SUPPRESSION))
+    for path in source_files(root):
+        pattern = patterns.get(path.suffix.lower() or path.name.lower())
+        if pattern and re.search(pattern, path.read_text(encoding="utf-8", errors="replace"), re.I | re.M):
+            die(f"Unapproved suppression in {path.relative_to(root)}")
+
+def check_test_results(folder):
+    """A run without tests, or with skipped ones, also ends with exit code 0."""
+    counters = [node for report in folder.rglob("*.trx") for node in ElementTree.parse(report).iter() if node.tag.endswith("}Counters")]
+    total, passed = (sum(int(node.get(name, 0)) for node in counters) for name in ("total", "passed"))
+    print(f"{passed} of {total} .NET tests passed")
+    if not total or passed != total:
+        die("C# tests missing, skipped or failed")
+
+def verify_dotnet(root):
+    target = solution(root)
+    check_target_frameworks(root)
+    check_csharp_shortcuts(root)
+    for project in csharp_projects(root):
+        if not (project.parent / "packages.lock.json").is_file():
+            die(f"Missing NuGet lockfile for {project.relative_to(root)}: set RestorePackagesWithLockFile and run dotnet restore")
+    exe = shutil.which("dotnet") or die("Required tool missing: dotnet")
+    found = subprocess.check_output([exe, "--version"], cwd=root, text=True).strip()
+    if not found.startswith(DOTNET_SDK + "."):
+        die(f".NET SDK {DOTNET_SDK} required; found {found}. Choose it in global.json in the root.")
+    targets = root / ".engineering/dotnet.targets"
+    properties = [f"-p:{value}" for value in (*DOTNET_PROPERTIES, f"CustomAfterMicrosoftCommonTargets={targets}")]
+    # Restore also looks for known vulnerabilities, in the packages of packages too.
+    run(["dotnet", "restore", target, "--locked-mode", "--force", *properties], root)
+    run(["dotnet", "format", "whitespace", target, "--verify-no-changes", "--no-restore"], root)
+    run(["dotnet", "build", target, "--configuration", "Release", "--no-restore", "--no-incremental", *properties], root)
+    run(["dotnet", "list", target, "package", "--deprecated"], root)
+    with tempfile.TemporaryDirectory() as results:
+        run(["dotnet", "test", target, "--configuration", "Release", "--no-build", "--logger", "trx", "--results-directory", results], root)
+        check_test_results(Path(results))
 
 def verify_php(root):
     manifest = read_json(root / "composer.json")
@@ -453,12 +564,14 @@ def verify(root, required_profile=None):
                     die("PCF bundle exceeds the 1 MiB budget")
     elif profile == "php":
         verify_php(root)
-    else:
+    elif profile == "powershell":
         run(["pwsh", "-NoProfile", "-File", ".engineering/verify-powershell.ps1"], root)
         audit = root / "engineering-dependency-audit.ps1"
         if not audit.is_file():
             die("Missing PowerShell project-specific dependency audit; no silent skip")
         run(["pwsh", "-NoProfile", "-File", str(audit)], root)
+    if csharp_projects(root):
+        verify_dotnet(root)
     # Same secret scanner locally and in CI. The runner must provide the pinned version.
     run(["gitleaks", "dir", "--config", ".engineering/gitleaks.toml", "--gitleaks-ignore-path", ".engineering/.gitleaksignore", "--ignore-gitleaks-allow", "--redact", "--exit-code", "1", "."], root)
     run(["gitleaks", "git", "--config", ".engineering/gitleaks.toml", "--gitleaks-ignore-path", ".engineering/.gitleaksignore", "--ignore-gitleaks-allow", "--redact", "--exit-code", "1", "."], root)

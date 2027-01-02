@@ -68,6 +68,14 @@ Microsoft's [best practices for code components](https://learn.microsoft.com/en-
 - Keep the framework at the edge too. A small class without the framework is easy to test.
 - Escape output where you print it.
 
+## .NET
+
+- Use .NET 10, the LTS version. Use .NET Framework 4.8 only when the host supports nothing else, such as a plug-in in Dataverse.
+- Keep the host at the edge. A plug-in reads its input, calls a class that knows nothing about Dataverse, and writes the result.
+- A plug-in keeps no state between calls, because one instance handles many.
+- Dispose what you open, and pass the culture when you format a date or a number.
+- Throw an `InvalidPluginExecutionException` with a message that tells the user what to do.
+
 ## PowerShell
 
 - Everything that changes something supports `-WhatIf` and asks for confirmation.
