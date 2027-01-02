@@ -110,6 +110,8 @@ PHPCS = """<?xml version="1.0"?>
 </ruleset>
 """
 DOTNET_SDK = "10.0"
+# The LTS version, .NET Framework for a host that needs it, and a library that both can use.
+DOTNET_TARGETS_ALLOWED = ("net10.0", "net48", "netstandard2.0")
 # Given on the command line, so a project file cannot override them. %3B is a semicolon.
 # 1701 and 1702 are the defaults of the SDK, for assemblies that .NET redirects itself.
 DOTNET_PROPERTIES = (
@@ -425,6 +427,16 @@ def solution(root):
             die(f"Not in the solution: {project.relative_to(root)}")
     return found[0].relative_to(root).as_posix()
 
+def check_target_frameworks(root):
+    """.NET 10 is the default. .NET Framework is for a host that supports nothing else, such as a Dataverse plug-in."""
+    for path in source_files(root):
+        if path.suffix.lower() not in {".csproj", ".props", ".targets"}:
+            continue
+        for value in re.findall(r"<TargetFrameworks?\b[^>]*>([^<]*)<", path.read_text(encoding="utf-8-sig")):
+            for name in filter(None, (part.strip() for part in value.split(";"))):
+                if name.split("-")[0] not in DOTNET_TARGETS_ALLOWED:
+                    die(f"Target framework {name} in {path.relative_to(root)} is not allowed. Use net10.0, or net48 when the host needs .NET Framework.")
+
 def check_csharp_shortcuts(root):
     """Blocks what can mute a rule in C#, in a project file or in an analyzer configuration."""
     patterns = {".cs": CSHARP_SUPPRESSION, ".editorconfig": CONFIG_SUPPRESSION, ".globalconfig": CONFIG_SUPPRESSION}
@@ -444,6 +456,7 @@ def check_test_results(folder):
 
 def verify_dotnet(root):
     target = solution(root)
+    check_target_frameworks(root)
     check_csharp_shortcuts(root)
     for project in csharp_projects(root):
         if not (project.parent / "packages.lock.json").is_file():

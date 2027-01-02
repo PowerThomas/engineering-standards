@@ -6,6 +6,7 @@ The version is the one in `engineering.py`. Projects stay on their version until
 
 - Added a profile for .NET: the analyzers of Microsoft with every warning as an error, `dotnet format`, your own tests, and a check for vulnerable NuGet packages, also the packages behind your packages.
 - Deprecated code, unused code and a possible null value stop the check. The limit for complexity is the same as for TypeScript.
+- Projects use .NET 10. .NET Framework 4.8 is allowed for a host that needs it, such as Dataverse for plug-ins. Older versions stop the check.
 - A PCF or TypeScript project can contain C#, such as a plug-in next to a control. One command then checks both. Until now, the C# was skipped without a message.
 - Muted warnings stop the check in C# code, project files and `.editorconfig`.
 - No rule changed for TypeScript, PowerShell and PHP. Without C#, a project does not need to upgrade.

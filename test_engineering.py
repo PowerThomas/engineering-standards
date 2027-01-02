@@ -325,6 +325,18 @@ class OnboardingTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "NuGet lockfile"):
             self.verify_dotnet()
 
+    def test_dotnet_targets_are_lts_or_framework_48(self):
+        self.make_dotnet()
+        project = self.root / "src/Main.csproj"
+        for names in ("net10.0", "net48", "net48;net10.0", "netstandard2.0", "net10.0-windows"):
+            project.write_text(f"<TargetFrameworks>{names}</TargetFrameworks>")
+            with self.subTest(names):
+                self.verify_dotnet()
+        for name in ("net8.0", "net11.0", "net472", "net48;net9.0", "$(Other)"):
+            project.write_text(f"<TargetFramework>{name}</TargetFramework>")
+            with self.subTest(name), self.assertRaisesRegex(SystemExit, "not allowed"):
+                self.verify_dotnet()
+
     def test_control_and_plugin_in_one_repository_get_both_checks(self):
         (self.root / "ControlManifest.Input.xml").write_text("<manifest/>")
         (self.root / "package-lock.json").write_text("{}")
