@@ -20,7 +20,7 @@ jobs:
       - name: Validate policy snapshot before executing project code
         shell: bash
         run: |
-          echo '735396c790eca8b37f4f81ed91c3bd8f5e2c8e3db83ebf57e10566bcb39d6e74  .engineering/engineering.py' | sha256sum --check --strict
+          echo '6e1b2142a2eee0a9fbef7b98ea707f31e5c98a8b3ac5e56520282616269b6780  .engineering/engineering.py' | sha256sum --check --strict
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         if: inputs.profile == 'typescript' || inputs.profile == 'pcf'
         with:

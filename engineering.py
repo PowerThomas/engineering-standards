@@ -451,7 +451,7 @@ def verify_dotnet(root):
     exe = shutil.which("dotnet") or die("Required tool missing: dotnet")
     found = subprocess.check_output([exe, "--version"], cwd=root, text=True).strip()
     if not found.startswith(DOTNET_SDK + "."):
-        die(f".NET SDK {DOTNET_SDK} required; found {found}")
+        die(f".NET SDK {DOTNET_SDK} required; found {found}. Choose it in global.json in the root.")
     targets = root / ".engineering/dotnet.targets"
     properties = [f"-p:{value}" for value in (*DOTNET_PROPERTIES, f"CustomAfterMicrosoftCommonTargets={targets}")]
     # Restore also looks for known vulnerabilities, in the packages of packages too.

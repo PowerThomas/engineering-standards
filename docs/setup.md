@@ -53,7 +53,7 @@ python .engineering/engineering.py format
 
 **PHP:** a `composer.json` and `composer.lock` in the root, the PHP versions you support under `require`, and the Composer script `test:ci`. Every PHP file in Git is checked, and every new one that Git does not ignore. A framework or CMS in the same folder is not your code, so keep it in `.gitignore`. PHPStan only knows classes that Composer can load, so add the framework that runs your code under `require-dev`.
 
-**.NET:** one solution file that holds every project, tests that `dotnet test` can run, and a `packages.lock.json` for every project. For that last one, add `<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>` to your project and run `dotnet restore`. The check gives the rules to the build itself, so you don't add analyzers to your project. Your `.editorconfig` can set the layout, but not the severity of a rule.
+**.NET:** one solution file that holds every project, tests that `dotnet test` can run, and a `packages.lock.json` for every project. For that last one, add `<RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>` to your project and run `dotnet restore`. Add a [`global.json`](../fixtures/dotnet/global.json) in the root, so that a newer SDK on your computer or in CI does not take over. The check gives the rules to the build itself, so you don't add analyzers to your project. Your `.editorconfig` can set the layout, but not the severity of a rule.
 
 ## Make it mandatory
 
