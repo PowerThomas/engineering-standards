@@ -15,7 +15,7 @@ These parts are useful on their own:
 
 1. Fork the repository. Keep it public, or allow your other repositories to use its workflows under **Settings** > **Actions** > **General**.
 2. Change `REPO` at the top of `engineering.py` to your own repository.
-3. Change the rules you don't agree with. They are in the same file: `ESLINT`, `PRETTIER`, `PS` for PowerShell, `PHPSTAN` and `PHPCS` for PHP, and `BLOCK` for the agent instructions.
+3. Change the rules you don't agree with. They are in the same file: `ESLINT`, `PRETTIER`, `PS` for PowerShell, `PHPSTAN` and `PHPCS` for PHP, the names that start with `DOTNET` for .NET, and `BLOCK` for the agent instructions.
 4. Leave `exceptions.json` as it is until you have your own. The entry in it only applies to my repository, and the tests use it as an example.
 5. Calculate the new hash of `engineering.py` and put it in `.github/workflows/quality.yml`. The workflow refuses to run a verifier that it doesn't know.
 

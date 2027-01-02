@@ -21,16 +21,18 @@ An AI agent writes code quickly, and it can also quickly switch off a warning to
 
 ## What is checked
 
-| | TypeScript | PCF | PowerShell | PHP |
-| --- | --- | --- | --- | --- |
-| Lint | ESLint strict with type information, security rules, and no deprecated code | Same, and no global `Xrm` or access to the parent page | PSScriptAnalyzer without warnings | PHPStan level 8 with strict rules, and no deprecated code |
-| Formatting | Prettier | Prettier | Not checked | PHP_CodeSniffer, PSR-12 |
-| Complexity | At most 10 per function, 4 levels deep | Same | Not checked | Same |
-| Types and build | `tsc` and your build | `tsc` and the production build | Not applicable | Types by PHPStan, no build |
-| Tests | Your `test:ci` script | Your `test:ci` script | Pester | Your `test:ci` script in Composer |
-| Dependencies | `npm audit`, from moderate | `npm audit`, from moderate | A check that you write for your project | `composer audit` |
-| Size | Not checked | At most 1 MiB per control | Not checked | Not checked |
-| Secrets | Gitleaks, files and full Git history | Same | Same | Same |
+| | TypeScript | PCF | PowerShell | PHP | .NET |
+| --- | --- | --- | --- | --- | --- |
+| Lint | ESLint strict with type information, security rules, and no deprecated code | Same, and no global `Xrm` or access to the parent page | PSScriptAnalyzer without warnings | PHPStan level 8 with strict rules, and no deprecated code | Microsoft analyzers, all security rules, no warnings and no deprecated code |
+| Formatting | Prettier | Prettier | Not checked | PHP_CodeSniffer, PSR-12 | `dotnet format`, whitespace |
+| Complexity | At most 10 per function, 4 levels deep | Same | Not checked | Same | At most 10 per function |
+| Types and build | `tsc` and your build | `tsc` and the production build | Not applicable | Types by PHPStan, no build | Release build with null checks |
+| Tests | Your `test:ci` script | Your `test:ci` script | Pester | Your `test:ci` script in Composer | `dotnet test`, no skipped tests |
+| Dependencies | `npm audit`, from moderate | `npm audit`, from moderate | A check that you write for your project | `composer audit` | NuGet audit, from moderate |
+| Size | Not checked | At most 1 MiB per control | Not checked | Not checked | Not checked |
+| Secrets | Gitleaks, files and full Git history | Same | Same | Same | Same |
+
+A PCF or TypeScript project can also contain C#, such as a plug-in. It then gets both checks.
 
 ## How it works
 

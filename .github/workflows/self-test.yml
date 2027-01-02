@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [typescript, powershell, php]
+        profile: [typescript, powershell, php, dotnet]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -46,6 +46,10 @@ jobs:
           php-version: '8.4'
           tools: composer:2.11.4
           coverage: none
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: matrix.profile == 'dotnet'
+        with:
+          dotnet-version: '10.0.116'
       - name: Install pinned PowerShell analyzers
         if: matrix.profile == 'powershell'
         shell: pwsh
@@ -79,6 +83,8 @@ jobs:
             printf "\nconsole.log(escape('deprecated'));\n" >> "$fixture/test.ts"
           elif [ "$PROFILE" = php ]; then
             sed -i "s/return 'Hello ' \. \$name;/return 'Hello ' . utf8_encode(\$name);/" "$fixture/src/Greeting.php"
+          elif [ "$PROFILE" = dotnet ]; then
+            sed -i 's/public static string For/private static int Unused() => 1;\n\n    public static string For/' "$fixture/src/Greeting.cs"
           else
             printf '\nWrite-Host "unexpected"\n' >> "$fixture/Fixture.psm1"
           fi
@@ -90,4 +96,6 @@ jobs:
             grep -q '@typescript-eslint/no-deprecated' invalid.log
           elif [ "$PROFILE" = php ]; then
             grep -q 'function.deprecated' invalid.log
+          elif [ "$PROFILE" = dotnet ]; then
+            grep -q 'IDE0051' invalid.log
           fi
